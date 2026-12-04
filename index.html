@@ -101,7 +101,7 @@
     <div class="grid2">
       <div class="card">
         <div class="editing" id="editing" hidden>
-          <span>Editando um registro já salvo.</span>
+          <span>Editando um registro já salvo. Informe a justificativa antes de salvar.</span>
           <button class="linkbtn" type="button" id="edit-cancel">Cancelar edição</button>
         </div>
         <p class="notice soft" id="reg-blocked" hidden>Seu usuário não tem permissão para lançar registros. Você pode consultar o que já foi feito ao lado.</p>
@@ -123,6 +123,9 @@
           </div>
           <label class="f"><span class="lbl">Observações</span>
             <textarea id="f-obs" placeholder="Ex.: deixei solução açucarada pronta na geladeira; larvas se desenvolvendo bem"></textarea>
+          </label>
+          <label class="f" id="f-just-wrap" hidden><span class="lbl">Justificativa da alteração (obrigatória)</span>
+            <textarea id="f-just" placeholder="Ex.: digitei o horário errado"></textarea>
           </label>
           <div class="actions">
             <button class="btn" type="submit" id="f-submit">Salvar registro</button>
