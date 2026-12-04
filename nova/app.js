@@ -412,19 +412,6 @@ $("#pf-now").onclick=()=>{ pfAnchor=pfDia=todayIso(); renderPerfil(); };
 $("#pf-filtro").onchange=renderPerfil;
 $("#pf-inicio").onchange=e=>{ try{ localStorage.setItem(INICIO_KEY, e.target.checked?"perfil":"padrao"); }catch(x){} toast(e.target.checked?"O sistema vai abrir no seu perfil":"O sistema vai abrir na tela padrão"); };
 $$("[data-perfil]").forEach(b=>b.onclick=()=>show("perfil"));
-$("#pf-senha").addEventListener("submit", async e=>{
-  e.preventDefault();
-  const err=$("#pf-s-err"); err.textContent="";
-  const a=$("#pf-s-atual").value, n=$("#pf-s-nova").value, c=$("#pf-s-conf").value;
-  if(!a||!n) return void(err.textContent="Preencha a senha atual e a nova.");
-  if(n.length<8) return void(err.textContent="A nova senha precisa ter pelo menos 8 caracteres.");
-  if(n!==c) return void(err.textContent="A confirmação não confere com a nova senha.");
-  const btn=$("#pf-s-btn"); btn.disabled=true; btn.textContent="Salvando…";
-  const { error } = await sb.rpc("trocar_minha_senha", { p_atual:a, p_nova:n });
-  btn.disabled=false; btn.textContent="Salvar nova senha";
-  if(error) return void(err.textContent=errMsg(error));
-  $("#pf-senha").reset(); toast("Senha alterada");
-});
 
 /* =================== dashboard =================== */
 let dbData=null, dbPlaca="", dbMes="";
