@@ -606,6 +606,29 @@
             <h1>Escala da equipe <span class="badge"><svg class="i"><use href="#i-lock"/></svg>Somente administradores</span></h1>
             <p class="page-sub">Defina quem trabalha em cada dia e distribua as atividades.</p>
           </div>
+          <div class="head-actions">
+            <button class="btn" type="button" id="es-pdf-open" aria-expanded="false" aria-controls="es-pdf-box"><svg class="i"><use href="#i-down"/></svg>Gerar PDF da escala</button>
+          </div>
+        </div>
+        <div class="card es-pdf" id="es-pdf-box" hidden>
+          <div class="card-head"><h3>Gerar PDF da escala</h3></div>
+          <div class="es-pdf-row">
+            <div><div class="lbl">Período</div>
+              <div class="seg" role="group" aria-label="Período do PDF" id="es-pdf-modo">
+                <button type="button" data-mode="semana" aria-pressed="true">Semana</button>
+                <button type="button" data-mode="mes" aria-pressed="false">Mês</button>
+                <button type="button" data-mode="ano" aria-pressed="false">Ano</button>
+              </div>
+            </div>
+            <label class="f" id="es-pdf-f-sem"><span class="lbl">Semana que contém o dia</span><input type="date" id="es-pdf-dia"></label>
+            <label class="f" id="es-pdf-f-mes" hidden><span class="lbl">Mês</span><select id="es-pdf-mes"></select></label>
+            <label class="f" id="es-pdf-f-ano" hidden><span class="lbl">Ano</span><select id="es-pdf-ano"></select></label>
+            <div class="actions">
+              <button class="btn ghost" type="button" id="es-pdf-cancel">Cancelar</button>
+              <button class="btn" type="button" id="es-pdf-btn">Baixar PDF</button>
+            </div>
+          </div>
+          <p class="hint" id="es-pdf-desc"></p>
         </div>
         <div class="grid2 wide">
           <div class="es-left">

@@ -1368,6 +1368,139 @@ $("#pdf").onclick=async()=>{
   finally{ btn.disabled=false; btn.textContent="Gerar PDF"; }
 };
 
+/* ---- PDF da escala (semana, mês ou ano) ---- */
+let esPdfModo="semana";
+const minutos = h => { const [a,b]=(h||"0:0").split(":").map(Number); return a*60+b; };
+const horasTxt = m => { const h=Math.floor(m/60), r=m%60; return r ? `${h}h${pad(r)}` : `${h}h`; };
+function esPdfPeriodo(){
+  if(esPdfModo==="semana"){ const a=mondayOf($("#es-pdf-dia").value||todayIso()); return [a, addDays(a,6)]; }
+  const y=Number($("#es-pdf-ano").value);
+  if(esPdfModo==="mes"){ const m=Number($("#es-pdf-mes").value); return [`${y}-${pad(m+1)}-01`, iso(new Date(y,m+1,0))]; }
+  return [`${y}-01-01`, `${y}-12-31`];
+}
+function esPdfTitulo(a,b){
+  if(esPdfModo==="semana") return `Semana de ${br(a)} a ${brFull(b)}`;
+  if(esPdfModo==="mes") return `${MESES[Number(a.slice(5,7))-1]} de ${a.slice(0,4)}`;
+  return `Ano de ${a.slice(0,4)}`;
+}
+function esPdfSync(){
+  $$("#es-pdf-modo button").forEach(x=>x.setAttribute("aria-pressed",String(x.dataset.mode===esPdfModo)));
+  $("#es-pdf-f-sem").hidden=esPdfModo!=="semana"; $("#es-pdf-f-mes").hidden=esPdfModo!=="mes"; $("#es-pdf-f-ano").hidden=esPdfModo==="semana";
+  const [a,b]=esPdfPeriodo();
+  const o={semana:"grade da semana por colaborador e lista de atividades de cada dia",mes:"uma grade por semana, resumo por colaborador e lista de atividades",ano:"dias e horas escalados por mês e resumo por colaborador"}[esPdfModo];
+  $("#es-pdf-desc").textContent=`${esPdfTitulo(a,b)}${esPdfModo==="semana"?"":` (${brFull(a)} a ${brFull(b)})`}: ${o}.`;
+}
+$("#es-pdf-open").onclick=()=>{
+  const box=$("#es-pdf-box"), abrir=box.hidden; box.hidden=!abrir; $("#es-pdf-open").setAttribute("aria-expanded",String(abrir));
+  if(!abrir) return;
+  const ref=addDays(esAnchor||mondayOf(todayIso()),3), yHoje=Number(todayIso().slice(0,4));
+  const anos=[...escalas,...agendas].map(r=>Number((r.data||"").slice(0,4))).filter(Boolean);
+  const y0=Math.min(yHoje,...anos), y1=Math.max(yHoje+1,...anos);
+  fillSelect($("#es-pdf-ano"), [...Array(y1-y0+1)].map((_,i)=>[String(y1-i),String(y1-i)]), ref.slice(0,4));
+  fillSelect($("#es-pdf-mes"), MESES.map((m,i)=>[String(i),m]), String(Number(ref.slice(5,7))-1));
+  $("#es-pdf-dia").value=esAnchor||mondayOf(todayIso()); esPdfSync();
+};
+$("#es-pdf-cancel").onclick=()=>{ $("#es-pdf-box").hidden=true; $("#es-pdf-open").setAttribute("aria-expanded","false"); };
+$$("#es-pdf-modo button").forEach(b=>b.onclick=()=>{ esPdfModo=b.dataset.mode; esPdfSync(); });
+["#es-pdf-dia","#es-pdf-mes","#es-pdf-ano"].forEach(s=>$(s).onchange=esPdfSync);
+$("#es-pdf-btn").onclick=async()=>{
+  const btn=$("#es-pdf-btn");
+  if(!window.jspdf||!window.jspdf.jsPDF){ toast("O gerador de PDF não carregou. Recarregue a página."); return; }
+  if(!novasOk){ toast("A escala ainda não está disponível no banco."); return; }
+  btn.disabled=true; btn.textContent="Gerando…";
+  try{
+    const [a,b]=esPdfPeriodo(), titulo=esPdfTitulo(a,b);
+    const turnos=escalas.filter(e=>e.data>=a&&e.data<=b), ativs=agendas.filter(x=>x.data>=a&&x.data<=b);
+    // pessoas com escala ou atividade no período (inclui quem saiu da equipe, pelo nome gravado)
+    const nomes=new Map();
+    turnos.forEach(e=>nomes.set(e.colaborador_id,(equipe.find(u=>u.id===e.colaborador_id)||{}).nome||e.colaborador||"—"));
+    ativs.forEach(x=>nomes.set(x.responsavel_id,(equipe.find(u=>u.id===x.responsavel_id)||{}).nome||x.responsavel||"—"));
+    const pessoas=[...nomes.entries()].sort((p,q)=>p[1].localeCompare(q[1],"pt-BR"));
+    const tDe=(cid,d)=>turnos.find(e=>e.colaborador_id===cid&&e.data===d);
+    const aDe=(cid,d)=>ativs.filter(x=>x.responsavel_id===cid&&x.data===d);
+    const minT=e=>Math.max(0,minutos(e.saida)-minutos(e.entrada));
+    const totMin=turnos.reduce((s,e)=>s+minT(e),0);
+
+    const {jsPDF}=window.jspdf; const doc=new jsPDF({orientation:"landscape",unit:"mm",format:"a4"});
+    const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), M=14, GREEN=[58,134,80], SOFT=[228,240,226];
+    if(logoDataUrl){ try{ doc.addImage(logoDataUrl,"PNG",M,10,16,15.2); }catch(e){} }
+    doc.setFont("helvetica","bold"); doc.setFontSize(18); doc.setTextColor(27,36,29); doc.text("BUG",M+20,19);
+    doc.setFont("helvetica","italic"); doc.text("lab",M+20+doc.getTextWidth("BUG")+0.5,19);
+    doc.setFont("helvetica","normal"); doc.setFontSize(10); doc.setTextColor(91,106,94); doc.text("Escala da equipe",M+20,24.5);
+    doc.setFont("helvetica","bold"); doc.setFontSize(14); doc.setTextColor(27,36,29); doc.text(titulo,W-M,17,{align:"right"});
+    doc.setFont("helvetica","normal"); doc.setFontSize(9); doc.setTextColor(91,106,94);
+    doc.text(`${brFull(a)} a ${brFull(b)} · Gerado por ${perfil.nome} em ${fmtDT(new Date())}`,W-M,23,{align:"right"});
+    doc.setDrawColor(...GREEN); doc.setLineWidth(.6); doc.line(M,29,W-M,29);
+    doc.setFontSize(10); doc.setTextColor(27,36,29);
+    doc.text(`${pessoas.length} ${pessoas.length===1?"pessoa":"pessoas"}  ·  ${turnos.length} turnos  ·  ${horasTxt(totMin)} escaladas  ·  ${ativs.length} atividades`,M,36);
+    let y=46;
+    const base={styles:{font:"helvetica",fontSize:8.5,cellPadding:1.8,textColor:[27,36,29],lineColor:[217,224,214],lineWidth:.2,overflow:"linebreak"},headStyles:{fillColor:GREEN,textColor:255,fontStyle:"bold"},margin:{left:M,right:M,top:16}};
+    const section=(t,need)=>{ if(y>H-(need||30)){doc.addPage();y=16;} doc.setFont("helvetica","bold");doc.setFontSize(11);doc.setTextColor(27,36,29);doc.text(t,M,y);y+=3; };
+    const vazio=()=>{ doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(91,106,94);doc.text("Ninguém escalado neste período.",M,y+4);y+=12; };
+
+    // grade de uma semana: linhas = colaboradores, colunas = dias (dias fora do período ficam em branco)
+    const grade=(ini)=>{
+      const ds=[...Array(7)].map((_,i)=>addDays(ini,i)), dentro=d=>d>=a&&d<=b;
+      const linhas=pessoas.filter(([cid])=>ds.some(d=>dentro(d)&&(tDe(cid,d)||aDe(cid,d).length)));
+      if(!linhas.length){ vazio(); return; }
+      const body=linhas.map(([cid,nome])=>{
+        let m=0;
+        const cel=ds.map(d=>{ if(!dentro(d)) return ""; const e=tDe(cid,d), n=aDe(cid,d).length; if(e) m+=minT(e);
+          return [e?faixa(e.entrada,e.saida).replace("–","-"):"", n?`${n} ${n===1?"atividade":"atividades"}`:""].filter(Boolean).join("\n"); });
+        return [nome,...cel,m?horasTxt(m):"-"];
+      });
+      doc.autoTable({...base,startY:y,head:[["Colaborador",...ds.map(d=>dentro(d)?`${DOW[parse(d).getDay()]} ${br(d)}`:""),"Horas"]],body,
+        columnStyles:{0:{fontStyle:"bold",cellWidth:42},8:{halign:"right",cellWidth:16,fontStyle:"bold"}},
+        didParseCell:c=>{ if(c.section==="body"&&c.column.index>=1&&c.column.index<=7){ const d=ds[c.column.index-1]; c.cell.styles.halign="center";
+          if(!dentro(d)) c.cell.styles.fillColor=[246,248,245]; else if(c.cell.raw) c.cell.styles.fillColor=SOFT; } }});
+      y=doc.lastAutoTable.finalY+8;
+    };
+    const lista=()=>{
+      section("Atividades",40);
+      if(!ativs.length){ doc.setFont("helvetica","normal");doc.setFontSize(9);doc.setTextColor(91,106,94);doc.text("Nenhuma atividade agendada neste período.",M,y+4);y+=12;return; }
+      const rows=[...ativs].sort((p,q)=>(p.data+(p.hora||"99")+(nomes.get(p.responsavel_id)||"")).localeCompare(q.data+(q.hora||"99")+(nomes.get(q.responsavel_id)||"")));
+      doc.autoTable({...base,startY:y,alternateRowStyles:{fillColor:[246,248,245]},head:[["Data","Hora","Colaborador","Turno","Atividade","Gaiolas / bandejas","Situação"]],
+        body:rows.map(x=>{ const e=tDe(x.responsavel_id,x.data), st=agStatus(x);
+          return [`${DOW[parse(x.data).getDay()]} ${brFull(x.data)}`,x.hora||"-",nomes.get(x.responsavel_id),e?`${e.entrada}-${e.saida}`:"-",actTitle(x),(x.gaiolas||[]).join(", "),st==="pendente"?"Agendada":STATUS_L[st]]; }),
+        columnStyles:{0:{cellWidth:26},1:{cellWidth:14},2:{cellWidth:40},3:{cellWidth:24},4:{cellWidth:44},6:{cellWidth:22}}});
+      y=doc.lastAutoTable.finalY+8;
+    };
+    const resumo=()=>{
+      section("Resumo por colaborador",40);
+      if(!pessoas.length){ vazio(); return; }
+      doc.autoTable({...base,startY:y,tableWidth:170,alternateRowStyles:{fillColor:[246,248,245]},head:[["Colaborador","Dias escalados","Horas","Atividades","Feitas"]],
+        body:pessoas.map(([cid,nome])=>{ const ts=turnos.filter(e=>e.colaborador_id===cid), as=ativs.filter(x=>x.responsavel_id===cid);
+          return [nome,ts.length,horasTxt(ts.reduce((s,e)=>s+minT(e),0)),as.length,as.filter(x=>["concluida","parcial"].includes(agStatus(x))).length]; }),
+        columnStyles:{1:{halign:"right"},2:{halign:"right"},3:{halign:"right"},4:{halign:"right"}}});
+      y=doc.lastAutoTable.finalY+8;
+    };
+
+    if(esPdfModo==="semana"){ section("Grade da semana"); grade(a); lista(); }
+    else if(esPdfModo==="mes"){
+      for(let s=mondayOf(a); s<=b; s=addDays(s,7)){ const f=addDays(s,6); { const i0=s<a?a:s, i1=f>b?b:f; section(i0===i1?`Dia ${br(i0)}`:`Semana de ${br(i0)} a ${br(i1)}`,45); }; grade(s); }
+      resumo(); lista();
+    } else {
+      section("Dias e horas escalados por mês");
+      if(!pessoas.length) vazio();
+      else{
+        const mesDe=(cid,m)=>turnos.filter(e=>e.colaborador_id===cid&&Number(e.data.slice(5,7))===m+1);
+        doc.autoTable({...base,startY:y,styles:{...base.styles,fontSize:7.5,cellPadding:1.4},head:[["Colaborador",...MESES.map(m=>m.slice(0,3)),"Total"]],
+          body:pessoas.map(([cid,nome])=>{ const tot=turnos.filter(e=>e.colaborador_id===cid);
+            return [nome,...MESES.map((_,m)=>{ const ts=mesDe(cid,m); return ts.length?`${ts.length} d\n${horasTxt(ts.reduce((s,e)=>s+minT(e),0))}`:""; }),`${tot.length} d\n${horasTxt(tot.reduce((s,e)=>s+minT(e),0))}`]; }),
+          columnStyles:{0:{fontStyle:"bold",cellWidth:38},13:{fontStyle:"bold",halign:"center"}},
+          didParseCell:c=>{ if(c.section==="body"&&c.column.index>=1&&c.column.index<=12){ c.cell.styles.halign="center"; if(c.cell.raw) c.cell.styles.fillColor=SOFT; } }});
+        y=doc.lastAutoTable.finalY+8;
+      }
+      resumo();
+    }
+    const n=doc.getNumberOfPages();
+    for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont("helvetica","normal"); doc.setFontSize(8); doc.setTextColor(91,106,94); doc.text(`BugLab · Escala da equipe · página ${i} de ${n}`,W/2,H-7,{align:"center"}); }
+    const per = esPdfModo==="semana"?`semana-${a}`:esPdfModo==="mes"?a.slice(0,7):a.slice(0,4);
+    await baixar(doc.output("blob"), `buglab-escala-${per}.pdf`);
+  }catch(e){ console.error(e); toast("Não foi possível gerar o PDF."); }
+  finally{ btn.disabled=false; btn.textContent="Baixar PDF"; }
+};
+
 /* =================== desenvolvedor =================== */
 let devSub="usuarios", users=[];
 $$(".subtab").forEach(b=>b.onclick=()=>{devSub=b.dataset.sub;renderDev();});
