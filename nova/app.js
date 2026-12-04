@@ -764,9 +764,10 @@ function startEdit(r){
   $("#f-more").open = r.atividades.length>0 || !!r.ovos;
   $("#f-ovos").value=r.ovos||""; $("#f-obs").value=r.obs||""; $("#f-err").textContent="";
   $("#editing").hidden=false; $("#f-submit").textContent="Salvar alterações";
+  $("#f-just").value=""; $("#f-just-wrap").hidden=false;
   renderG(); show("registro");
 }
-function cancelEdit(){ editingId=null; $("#editing").hidden=true; $("#f-submit").textContent="Salvar registro"; applyFormPerms(); }
+function cancelEdit(){ editingId=null; $("#editing").hidden=true; $("#f-just").value=""; $("#f-just-wrap").hidden=true; $("#f-submit").textContent="Salvar registro"; applyFormPerms(); }
 $("#edit-cancel").onclick=()=>{ const d=$("#f-data").value; cancelEdit(); resetForm(d); };
 $("#f-cancel").onclick=()=>{ const d=$("#f-data").value; if(editingId) cancelEdit(); resetForm(d); };
 $("#f-data").addEventListener("change",()=>{ fillAgendaOpts($("#f-agenda").value); renderResumo(); renderDay(); });
@@ -796,7 +797,7 @@ function renderDay(){
       el("div",{text:`${TIPO_L[regTipo(r)]} · ${ESTAGIO_L[regEstagio(r)].toLowerCase()}: ${regGaiolas(r).map(g=>g.gaiola).join(", ")||"sem gaiola indicada"}`}),
       nok.length?el("div",{class:"hint warn-t",text:"Não realizada: "+nok.join(", ")}):null,
       r.atividades.length?el("div",{class:"hint",text:r.atividades.map(a=>ATIV_L[a]||a).join(", ")}):null,
-      r.obs?el("div",{class:"hint",text:r.obs}):null);
+      r.obs?el("div",{class:"hint",text:r.obs}):null, editadoInfo(r));
     if(canEditRec(r)){ const b=el("button",{type:"button",class:"linkbtn",text:"Editar"}); b.onclick=()=>startEdit(r); li.append(b); }
     return li;
   }));
@@ -814,6 +815,15 @@ $("#form").addEventListener("submit", async e=>{
   const semMotivo=gaiolas.filter(g=>g.situacao==="nao_realizada"&&!g.obs).map(g=>g.gaiola);
   if(semMotivo.length) return void(err.textContent=`Informe o motivo para: ${semMotivo.join(", ")}.`);
   if(!novasOk){ ["tipo","estagio","agendamento_id","gaiolas"].forEach(k=>delete rec[k]); }
+  if(editingId){
+    // mesma seleção em outra ordem não conta como alteração
+    const orig=records.find(r=>r.id===editingId);
+    const mesmo=(x,y)=>Array.isArray(x)&&Array.isArray(y)&&x.length===y.length&&x.every(v=>y.includes(v));
+    if(orig) ["alvos","atividades"].forEach(k=>{ if(mesmo(rec[k],orig[k])) rec[k]=orig[k]; });
+    const just=$("#f-just").value.trim();
+    if(!just){ err.textContent="Informe a justificativa da alteração."; $("#f-just").focus(); return; }
+    rec.justificativa_edicao=just;
+  }
   const btn=$("#f-submit"); btn.disabled=true; btn.textContent="Salvando…";
   try{
     let res;
@@ -826,9 +836,59 @@ $("#form").addEventListener("submit", async e=>{
     resetForm(rec.data);
     toast(wasEdit?"Alterações salvas":`Registro de ${br(rec.data)} salvo`);
   }catch(x){
-    const m=errMsg(x); err.textContent = /row-level security/i.test(m) ? "Seu usuário não tem permissão para esta alteração." : m;
+    const m=errMsg(x);
+    err.textContent = /row-level security/i.test(m) ? "Seu usuário não tem permissão para esta alteração."
+      : /justificativa_edicao/.test(m) ? "Para editar com justificativa, o banco precisa ser atualizado (rodar de novo o supabase/01_estrutura.sql). Fale com um administrador."
+      : m;
   }finally{ btn.disabled=false; btn.textContent=editingId?"Salvar alterações":"Salvar registro"; applyFormPerms(); }
 });
+
+/* =================== histórico de edições (justificativas) =================== */
+const CAMPO_L={data:"Data",hora:"Horário",responsavel:"Registrado por",tipo:"Tipo",estagio:"Estágio",agendamento_id:"Agendamento",gaiolas:"Gaiolas",alvos:"Gaiolas atendidas",atividades:"Detalhes do manejo",ovos:"Ovos",obs:"Observações",origem:"Origem"};
+const OVOS_L={"":"Não verificado",sim:"Presença de ovos",nao:"Sem ovos"};
+function fmtCampo(k,v){
+  if(k==="ovos") return OVOS_L[v||""]||v;
+  if(v==null||v===""||(Array.isArray(v)&&!v.length)) return "—";
+  if(k==="data") return br(v);
+  if(k==="tipo") return TIPO_L[v]||v;
+  if(k==="estagio") return ESTAGIO_L[v]||v;
+  if(k==="atividades") return v.map(a=>ATIV_L[a]||a).join(", ");
+  if(k==="agendamento_id"){ const a=agendaById(v); return a?`${TIPO_L[a.tipo]||a.tipo} de ${br(a.data)}${a.hora?" às "+a.hora:""}`:"Agendamento removido"; }
+  if(k==="gaiolas") return v.map(g=>g.gaiola+(g.situacao==="nao_realizada"?` (não realizada${g.obs?": "+g.obs:""})`:g.obs?` (${g.obs})`:"")).join("; ");
+  if(Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+function editadoInfo(r){
+  if(!r.edicoes) return null;
+  const b=el("button",{type:"button",class:"linkbtn",text:"Ver alterações"}); b.onclick=e=>{ e.stopPropagation(); abrirEdicoes(r); };
+  return el("div",{class:"edited"}, el("b",{text:r.edicoes>1?`Editado ${r.edicoes} vezes`:"Editado"}),
+    r.atualizado_em?el("span",{text:"em "+fmtDT(r.atualizado_em)}):null,
+    r.ultima_justificativa?el("span",{text:"· “"+r.ultima_justificativa+"”"}):null, b);
+}
+let edRec=null;
+function fecharEdicoes(){ edRec=null; $("#ed-modal").hidden=true; }
+async function abrirEdicoes(r){
+  edRec=r; const list=$("#ed-list");
+  $("#ed-sub").textContent=`${br(r.data)} · ${r.hora||"--:--"} · ${r.responsavel}`;
+  list.replaceChildren(el("li",{class:"hint",text:"Carregando…"}));
+  $("#ed-modal").hidden=false; $("#ed-x").focus();
+  const {data,error}=await sb.from("registros_edicoes").select("*").eq("registro_id",r.id).order("quando",{ascending:false});
+  if(edRec!==r) return;
+  if(error){ const m=errMsg(error); list.replaceChildren(el("li",{class:"err",text:/registros_edicoes/.test(m)?"O banco ainda não guarda o histórico de alterações (rodar de novo o supabase/01_estrutura.sql).":m})); return; }
+  if(!data.length){ list.replaceChildren(el("li",{class:"hint",text:"Nenhuma alteração com justificativa registrada."})); return; }
+  list.replaceChildren(...data.map(e=>{
+    const a=e.antes||{}, d=e.depois||{};
+    const ks=Object.keys(CAMPO_L).filter(k=>k in d && !(k==="alvos" && "gaiolas" in d));
+    const tb=el("tbody",{},...ks.map(k=>el("tr",{},el("th",{text:CAMPO_L[k]}),
+      el("td",{},el("span",{class:"old",text:fmtCampo(k,a[k])})," → ",el("span",{class:"new",text:fmtCampo(k,d[k])})))));
+    return el("li",{}, el("div",{class:"q"},el("b",{text:e.nome||e.login||"—"}),` em ${fmtDT(e.quando)}`),
+      el("p",{class:"why",text:e.justificativa}),
+      ks.length?el("table",{class:"ed-chg"},tb):null);
+  }));
+}
+$("#ed-x").onclick=fecharEdicoes;
+$("#ed-modal").addEventListener("click",e=>{ if(e.target.id==="ed-modal") fecharEdicoes(); });
+document.addEventListener("keydown",e=>{ if(e.key==="Escape" && !$("#ed-modal").hidden) fecharEdicoes(); });
 
 /* =================== registro da criação =================== */
 let crTab="novo", crLote="", crPlaca="";
@@ -1235,7 +1295,7 @@ function entry(r){
   r.atividades.forEach(a=>tags.append(el("span",{class:"tag a",text:ATIV_L[a]||a})));
   if(r.ovos==="sim") tags.append(el("span",{class:"tag",text:"Com ovos"}));
   if(r.ovos==="nao") tags.append(el("span",{class:"tag",text:"Sem ovos"}));
-  const meta = r.atualizado_em ? el("div",{class:"meta",text:`Editado em ${fmtDT(r.atualizado_em)}`}) : (r.origem==="planilha"?el("div",{class:"meta",text:"Importado da planilha"}):null);
+  const meta = r.edicoes ? editadoInfo(r) : r.atualizado_em ? el("div",{class:"meta",text:`Editado em ${fmtDT(r.atualizado_em)}`}) : (r.origem==="planilha"?el("div",{class:"meta",text:"Importado da planilha"}):null);
   const body=el("div",{},el("div",{class:"who",text:r.responsavel}),tags,r.obs?el("p",{text:r.obs}):null,meta);
   const acts=el("div",{class:"acts"});
   if(canEditRec(r)){
@@ -1483,12 +1543,13 @@ $("#cfg-form").addEventListener("submit", async e=>{
 /* ---- histórico ---- */
 const ACAO_L={insert:"criou",update:"alterou",delete:"excluiu"};
 const TAB_L={registros:"Registro",perfis:"Usuário",config:"Configurações",agendamentos:"Agendamento",escala:"Escala",lotes:"Lote",placas:"Placa",criacao_registros:"Contagem da criação"};
-const IGNORAR=new Set(["atualizado_em","criado_em","id","autor","updated_at"]);
+const IGNORAR=new Set(["atualizado_em","criado_em","id","autor","updated_at","justificativa_edicao","ultima_justificativa","edicoes"]);
 function resumoMudanca(h){
   if(h.acao!=="update"||!h.detalhes||!h.detalhes.antes) return "";
   const a=h.detalhes.antes, d=h.detalhes.depois; const out=[];
   for(const k of Object.keys(d)){ if(IGNORAR.has(k)) continue; if(JSON.stringify(a[k])!==JSON.stringify(d[k])) out.push(k==="trocar_senha"?(d[k]?"senha redefinida":"trocou a própria senha"):k); }
-  return out.length?"Campos: "+out.join(", "):"";
+  const just = h.tabela==="registros" && d.ultima_justificativa && d.ultima_justificativa!==a.ultima_justificativa ? ` · Justificativa: ${d.ultima_justificativa}` : "";
+  return (out.length?"Campos: "+out.join(", "):"")+just;
 }
 async function loadHist(){
   const tbl=$("#hist-table"); tbl.replaceChildren(el("tbody",{},el("tr",{},el("td",{class:"hint",text:"Carregando…"}))));

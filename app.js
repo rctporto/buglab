@@ -268,9 +268,10 @@ function startEdit(r){
   $$("#f-ativ input").forEach(i=>i.checked=r.atividades.includes(i.value));
   $("#f-ovos").value=r.ovos||""; $("#f-obs").value=r.obs||""; $("#f-err").textContent="";
   $("#editing").hidden=false; $("#f-submit").textContent="Salvar alterações";
+  $("#f-just").value=""; $("#f-just-wrap").hidden=false;
   applyFormPerms(); show("registro");
 }
-function cancelEdit(){ editingId=null; $("#editing").hidden=true; $("#f-submit").textContent="Salvar registro"; applyFormPerms(); }
+function cancelEdit(){ editingId=null; $("#editing").hidden=true; $("#f-just").value=""; $("#f-just-wrap").hidden=true; $("#f-submit").textContent="Salvar registro"; applyFormPerms(); }
 $("#edit-cancel").onclick=()=>{ const d=$("#f-data").value; cancelEdit(); resetForm(d); };
 $("#f-data").addEventListener("change",()=>renderDay());
 $("#reg-back").onclick=()=>{ const d=$("#f-data").value; if(d) calMonth=d.slice(0,7); show("calendario"); };
@@ -301,6 +302,11 @@ $("#form").addEventListener("submit", async e=>{
   if(!rec.data) return void(err.textContent="Informe a data.");
   if(!rec.alvos.length) return void(err.textContent="Marque pelo menos uma gaiola ou as larvas.");
   if(!rec.atividades.length && !rec.obs) return void(err.textContent="Marque uma atividade ou escreva uma observação.");
+  if(editingId){
+    const just=$("#f-just").value.trim();
+    if(!just){ err.textContent="Informe a justificativa da alteração."; $("#f-just").focus(); return; }
+    rec.justificativa_edicao=just;
+  }
   const btn=$("#f-submit"); btn.disabled=true; btn.textContent="Salvando…";
   try{
     let res;
@@ -400,7 +406,7 @@ function entry(r){
   r.atividades.forEach(a=>tags.append(el("span",{class:"tag a",text:ATIV_L[a]||a})));
   if(r.ovos==="sim") tags.append(el("span",{class:"tag",text:"Com ovos"}));
   if(r.ovos==="nao") tags.append(el("span",{class:"tag",text:"Sem ovos"}));
-  const meta = r.atualizado_em ? el("div",{class:"meta",text:`Editado em ${fmtDT(r.atualizado_em)}`}) : (r.origem==="planilha"?el("div",{class:"meta",text:"Importado da planilha"}):null);
+  const meta = r.atualizado_em ? el("div",{class:"meta",text:`Editado em ${fmtDT(r.atualizado_em)}`+(r.ultima_justificativa?` · Justificativa: ${r.ultima_justificativa}`:"")}) : (r.origem==="planilha"?el("div",{class:"meta",text:"Importado da planilha"}):null);
   const body=el("div",{},el("div",{class:"who",text:r.responsavel}),tags,r.obs?el("p",{text:r.obs}):null,meta);
   const acts=el("div",{class:"acts"});
   if(canEditRec(r)){

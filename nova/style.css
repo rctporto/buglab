@@ -765,3 +765,26 @@ button.me:hover b{color:var(--accent-strong)}
 button.me:disabled,.avatar-btn:disabled{cursor:default}
 button.me:disabled:hover b{color:inherit}
 .avatar-btn:disabled:hover{background:var(--accent-soft);color:var(--accent-strong)}
+
+/* edição com justificativa */
+.f.just{margin-top:4px;padding:12px 14px;background:var(--warn-soft);border:1px solid var(--line);border-radius:var(--r-sm)}
+.f.just[hidden]{display:none}
+.f.just .req{font-weight:400;color:var(--muted)}
+.f.just textarea{min-height:72px}
+.edited{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;font-size:12px;color:var(--muted);margin-top:4px}
+.edited b{color:var(--warn);font-weight:600}
+.edited .linkbtn{font-size:12px}
+.ed-box{width:min(560px,100%)}
+.ed-body{padding:22px 22px 20px}
+.ed-body h3{margin:0 36px 2px 0}
+.ed-list{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:10px}
+.ed-list>li{border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:var(--r-sm);padding:10px 12px;background:var(--surface)}
+.ed-list .q{font-size:12.5px;color:var(--muted)}
+.ed-list .q b{color:var(--fg)}
+.ed-list .why{margin:6px 0 8px;white-space:pre-wrap;overflow-wrap:anywhere}
+.ed-list .why::before{content:"Justificativa: ";font-weight:600}
+.ed-chg{width:100%;border-collapse:collapse;font-size:13px}
+.ed-chg th,.ed-chg td{text-align:left;vertical-align:top;padding:5px 6px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.ed-chg th{font-weight:600;color:var(--muted);white-space:nowrap;width:1%}
+.ed-chg .old{color:var(--danger);text-decoration:line-through;text-decoration-thickness:1px}
+.ed-chg .new{color:var(--accent-strong)}

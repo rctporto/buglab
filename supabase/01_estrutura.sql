@@ -139,6 +139,27 @@ alter table public.registros add column if not exists agendamento_id uuid refere
 alter table public.registros add column if not exists gaiolas jsonb not null default '[]'::jsonb;
 create index if not exists registros_agendamento_idx on public.registros (agendamento_id);
 
+-- Edição com justificativa: quem edita um registro já salvo informa o motivo.
+-- justificativa_edicao só serve para enviar o motivo junto com a alteração (o gatilho
+-- grava em registros_edicoes e limpa); ultima_justificativa e edicoes ficam no registro.
+alter table public.registros add column if not exists justificativa_edicao text;
+alter table public.registros add column if not exists ultima_justificativa text;
+alter table public.registros add column if not exists edicoes int not null default 0;
+
+-- Histórico de edições de cada registro: valores antes e depois, quem e quando
+create table if not exists public.registros_edicoes (
+  id             bigint generated always as identity primary key,
+  registro_id    uuid not null,
+  quando         timestamptz not null default now(),
+  usuario        uuid,
+  login          text,
+  nome           text,
+  justificativa  text not null,
+  antes          jsonb not null default '{}'::jsonb,
+  depois         jsonb not null default '{}'::jsonb
+);
+create index if not exists registros_edicoes_registro_idx on public.registros_edicoes (registro_id, quando);
+
 -- ---------------------------------------------------------------------
 -- 2. Funções auxiliares de permissão
 -- ---------------------------------------------------------------------
@@ -220,6 +241,12 @@ drop policy if exists historico_ler on public.historico;
 create policy historico_ler on public.historico for select to authenticated
   using (public.eh_dev());
 
+-- Edições dos registros: todos os ativos leem; só o gatilho grava
+alter table public.registros_edicoes enable row level security;
+drop policy if exists registros_edicoes_ler on public.registros_edicoes;
+create policy registros_edicoes_ler on public.registros_edicoes for select to authenticated
+  using (public.eh_ativo());
+
 alter table public.agendamentos      enable row level security;
 alter table public.escala            enable row level security;
 alter table public.lotes             enable row level security;
@@ -275,23 +302,61 @@ create policy criacao_excluir on public.criacao_registros for delete to authenti
   using (public.tem_perm('editar_todos') or (public.tem_perm('editar_proprios') and autor = auth.uid()));
 
 revoke all on public.perfis, public.registros, public.config, public.historico,
-  public.agendamentos, public.escala, public.lotes, public.placas, public.criacao_registros from anon;
+  public.agendamentos, public.escala, public.lotes, public.placas, public.criacao_registros,
+  public.registros_edicoes from anon;
 -- Acesso de quem está logado (as regras acima filtram as linhas). Explícito porque
 -- projetos novos do Supabase podem não liberar tabelas novas automaticamente.
 grant select, insert, update, delete on public.registros to authenticated;
 grant select, update on public.config to authenticated;
-grant select on public.perfis, public.historico to authenticated;
+grant select on public.perfis, public.historico, public.registros_edicoes to authenticated;
 grant select, insert, update, delete on public.agendamentos, public.escala, public.lotes, public.placas, public.criacao_registros to authenticated;
 
 -- ---------------------------------------------------------------------
 -- 4. Gatilhos: autor fixo, data de edição e histórico
 -- ---------------------------------------------------------------------
 
+-- Toda edição de um registro já salvo precisa de justificativa. O gatilho guarda
+-- os campos alterados (antes e depois), quem editou, quando e o motivo.
 create or replace function public.registros_ao_editar() returns trigger
-language plpgsql as $$
+language plpgsql security definer set search_path = public as $$
+declare
+  v_ign    text[] := array['justificativa_edicao','ultima_justificativa','edicoes','atualizado_em','autor','criado_em'];
+  v_old    jsonb;
+  v_new    jsonb;
+  v_antes  jsonb;
+  v_depois jsonb;
+  v_just   text := btrim(coalesce(new.justificativa_edicao, ''));
+  v_login  text;
+  v_nome   text;
 begin
   new.autor := old.autor;
   new.criado_em := old.criado_em;
+  new.justificativa_edicao := null;
+  new.ultima_justificativa := old.ultima_justificativa;
+  new.edicoes := old.edicoes;
+
+  v_old := to_jsonb(old) - v_ign;
+  v_new := to_jsonb(new) - v_ign;
+  select coalesce(jsonb_object_agg(n.key, v_old -> n.key), '{}'::jsonb),
+         coalesce(jsonb_object_agg(n.key, n.value), '{}'::jsonb)
+    into v_antes, v_depois
+    from jsonb_each(v_new) n
+   where (v_old -> n.key) is distinct from n.value;
+
+  -- Nada mudou, ou só o vínculo com um agendamento que foi excluído: não é edição
+  if v_depois = '{}'::jsonb then return new; end if;
+  if v_depois = jsonb_build_object('agendamento_id', null) then return new; end if;
+
+  if v_just = '' then
+    raise exception 'Informe a justificativa da alteração.' using errcode = 'P0001';
+  end if;
+
+  select login, nome into v_login, v_nome from perfis where id = auth.uid();
+  insert into registros_edicoes (registro_id, usuario, login, nome, justificativa, antes, depois)
+  values (old.id, auth.uid(), coalesce(v_login, 'sistema'), v_nome, v_just, v_antes, v_depois);
+
+  new.ultima_justificativa := v_just;
+  new.edicoes := old.edicoes + 1;
   new.atualizado_em := now();
   return new;
 end $$;

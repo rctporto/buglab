@@ -348,7 +348,7 @@
         <div class="grid2">
           <div class="card">
             <div class="editing" id="editing" hidden>
-              <span>Editando um registro já salvo.</span>
+              <span>Editando um registro já salvo. Para salvar, informe a justificativa no fim do formulário.</span>
               <button class="linkbtn" type="button" id="edit-cancel">Cancelar edição</button>
             </div>
             <p class="notice soft" id="reg-blocked" hidden>Seu usuário não tem permissão para lançar registros. Você pode consultar o que já foi feito ao lado.</p>
@@ -392,6 +392,10 @@
               </details>
               <label class="f"><span class="lbl">Observações gerais</span>
                 <textarea id="f-obs" placeholder="Descreva ocorrências relevantes…"></textarea>
+              </label>
+              <label class="f just" id="f-just-wrap" hidden><span class="lbl">Justificativa da alteração <span class="req">(obrigatória)</span></span>
+                <textarea id="f-just" placeholder="Ex.: digitei o horário errado; esqueci de incluir a Gaiola 3…"></textarea>
+                <span class="hint">Fica guardada no histórico do registro, junto com os valores anteriores, quem alterou e quando.</span>
               </label>
               <div class="actions">
                 <span class="err" id="f-err" role="alert"></span>
@@ -801,6 +805,16 @@
   </div>
 </div>
 
+<div class="cal-modal" id="ed-modal" hidden>
+  <div class="cal-modal-box ed-box" role="dialog" aria-modal="true" aria-labelledby="ed-h">
+    <button class="icon-btn cal-modal-x" type="button" id="ed-x" aria-label="Fechar">×</button>
+    <div class="ed-body">
+      <h3 id="ed-h">Alterações do registro</h3>
+      <p class="hint" id="ed-sub"></p>
+      <ol class="ed-list" id="ed-list"></ol>
+    </div>
+  </div>
+</div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js"></script>
