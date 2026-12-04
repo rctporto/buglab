@@ -758,3 +758,10 @@ button.me:hover b{color:var(--accent-strong)}
 @media (max-width:760px){.pf-conta{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){.pfcal .day-btn{min-height:58px}.pfcal .mini-ev,.pfcal .turno{display:none}.pf-dots{display:flex}.pf-hero{gap:14px}.avatar.xl{width:56px;height:56px;font-size:19px}.pf-turno{width:100%}}
 @media (max-width:900px){button.me{border:0;width:auto}}
+.perfil-lib{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px 16px;margin-bottom:16px;border-radius:var(--r-sm);background:var(--accent-soft)}
+.perfil-lib .ic{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--surface);color:var(--accent-strong)}
+.perfil-lib>div:nth-child(2){display:grid;flex:1;min-width:220px;gap:2px}
+.perfil-lib-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button.me:disabled,.avatar-btn:disabled{cursor:default}
+button.me:disabled:hover b{color:inherit}
+.avatar-btn:disabled:hover{background:var(--accent-soft);color:var(--accent-strong)}

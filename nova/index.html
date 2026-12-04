@@ -737,6 +737,14 @@
 
         <div class="card" data-subview="usuarios">
           <p class="hint" style="margin-top:0">Marque o que cada pessoa pode fazer e clique em <b>Salvar</b> na linha. Desenvolvedores têm todas as permissões e acesso a esta área.</p>
+          <div class="perfil-lib">
+            <span class="ic"><svg class="i"><use href="#i-user"/></svg></span>
+            <div><b>Página Meu perfil</b><span class="hint" id="perfil-lib-n"></span><span class="hint">Libere para todos aqui ou marque "Ver a página Meu perfil" pessoa por pessoa.</span></div>
+            <div class="perfil-lib-acts">
+              <button class="btn sm" type="button" id="perfil-lib-todos">Liberar para todos</button>
+              <button class="btn ghost sm" type="button" id="perfil-lib-nenhum">Tirar de todos</button>
+            </div>
+          </div>
           <div class="scroll"><table class="users" id="users-table"></table></div>
           <p class="err" id="users-err" role="alert"></p>
         </div>

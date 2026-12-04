@@ -167,9 +167,9 @@ $$;
 create or replace function public.perms_padrao(p_papel text) returns jsonb
 language sql immutable as $$
   select case when p_papel = 'desenvolvedor' then
-    '{"registrar":true,"editar_proprios":true,"editar_todos":true,"ver_relatorio":true,"exportar":true}'::jsonb
+    '{"registrar":true,"editar_proprios":true,"editar_todos":true,"ver_relatorio":true,"exportar":true,"ver_perfil":true}'::jsonb
   else
-    '{"registrar":true,"editar_proprios":true,"editar_todos":false,"ver_relatorio":true,"exportar":true}'::jsonb
+    '{"registrar":true,"editar_proprios":true,"editar_todos":false,"ver_relatorio":true,"exportar":true,"ver_perfil":false}'::jsonb
   end;
 $$;
 
