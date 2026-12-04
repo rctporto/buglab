@@ -532,7 +532,7 @@ function renderUsers(){
     const ativo=el("input",{type:"checkbox","aria-label":"Ativo"}); ativo.checked=u.ativo; if(u.id===uid) ativo.disabled=true; ativo.onchange=markDirty;
     const save=el("button",{class:"btn sm",type:"button",text:"Salvar"}); save.disabled=true;
     save.onclick=async()=>{
-      const perms={}; permBox.querySelectorAll("[data-perm]").forEach(i=>perms[i.dataset.perm]=i.checked);
+      const perms={...(u.permissoes||{})}; permBox.querySelectorAll("[data-perm]").forEach(i=>perms[i.dataset.perm]=i.checked);
       save.disabled=true; save.textContent="Salvando…";
       const { error } = await sb.rpc("admin_atualizar_usuario",{p_id:u.id,p_nome:norm(nome.value),p_papel:papel.value,p_perms:perms,p_ativo:ativo.checked});
       save.textContent="Salvar";

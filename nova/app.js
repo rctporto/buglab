@@ -16,11 +16,12 @@ const PERMS = [
   ["editar_proprios","Editar e excluir os próprios registros"],
   ["editar_todos","Editar e excluir registros de outras pessoas"],
   ["ver_relatorio","Ver o relatório"],
-  ["exportar","Gerar PDF e CSV"]
+  ["exportar","Gerar PDF e CSV"],
+  ["ver_perfil","Ver a página Meu perfil"]
 ];
 const PERMS_PADRAO = {
-  desenvolvedor:{registrar:true,editar_proprios:true,editar_todos:true,ver_relatorio:true,exportar:true},
-  usuario:{registrar:true,editar_proprios:true,editar_todos:false,ver_relatorio:true,exportar:true}
+  desenvolvedor:{registrar:true,editar_proprios:true,editar_todos:true,ver_relatorio:true,exportar:true,ver_perfil:true},
+  usuario:{registrar:true,editar_proprios:true,editar_todos:false,ver_relatorio:true,exportar:true,ver_perfil:false}
 };
 const PAPEL_L = {desenvolvedor:"Desenvolvedor", usuario:"Usuário"};
 const DEFAULT_CFG = {
@@ -177,6 +178,8 @@ async function enterApp(){
   $("#cal-add").hidden = !can("registrar");
   ["dev","dashboard","agendamentos","escala"].forEach(v=>$("#tab-"+v).hidden=!isDev());
   $("#tab-relatorio").hidden = !can("ver_relatorio");
+  $("#tab-perfil").hidden = !can("ver_perfil");
+  $$("[data-perfil]").forEach(b=>b.disabled=!can("ver_perfil"));
   $("#pdf").hidden = $("#csv").hidden = !can("exportar");
   $("#cr-novo-lote").hidden = !can("registrar");
   const h=(location.hash||"").replace("#","");
@@ -247,7 +250,7 @@ const precisaBanco = () => { if(novasOk) return false; toast("Atualize o banco (
 
 /* =================== navegação =================== */
 const VIEWS=["perfil","dashboard","calendario","registro","criacao","agendamentos","escala","relatorio","dev"];
-const tabAllowed = v => ["dev","dashboard","agendamentos","escala"].includes(v) ? isDev() : v==="relatorio" ? can("ver_relatorio") : true;
+const tabAllowed = v => ["dev","dashboard","agendamentos","escala"].includes(v) ? isDev() : v==="relatorio" ? can("ver_relatorio") : v==="perfil" ? can("ver_perfil") : true;
 function show(view){
   if(!tabAllowed(view)) view="calendario";
   current=view;
@@ -302,7 +305,7 @@ let pfAnchor=null, pfDia=null;
 const INICIO_KEY="buglab-inicio";
 const lerInicio = () => { try{ return localStorage.getItem(INICIO_KEY); }catch(e){ return null; } };
 // Quem não é administrador começa pelo perfil; dá para trocar em "Minha conta".
-const abreNoPerfil = () => { const v=lerInicio(); return v ? v==="perfil" : !isDev(); };
+const abreNoPerfil = () => { if(!can("ver_perfil")) return false; const v=lerInicio(); return v ? v==="perfil" : !isDev(); };
 const inicioPadrao = () => abreNoPerfil() ? "perfil" : (isDev() ? "dashboard" : "calendario");
 const ehMinha = a => a.responsavel_id===uid || (!a.responsavel_id && perfil && norm(a.responsavel)===perfil.nome);
 const minhasAgendas = (de, ate) => agendas.filter(a=>ehMinha(a) && (!de||a.data>=de) && (!ate||a.data<=ate)).sort((x,y)=>(x.data+(x.hora||"99")).localeCompare(y.data+(y.hora||"99")));
@@ -1346,7 +1349,22 @@ function permChecks(container, papel, perms, idPrefix, onChange){
     return el("label",{class:"chk"},i,document.createTextNode(l));
   }));
 }
+// Liberar ou tirar a página Meu perfil de várias pessoas de uma vez (desenvolvedores sempre veem)
+async function perfilEmMassa(liberar){
+  const alvo=users.filter(u=>u.papel!=="desenvolvedor" && !!(u.permissoes||{}).ver_perfil!==liberar);
+  if(!alvo.length){ toast(liberar?"Todos já veem o próprio perfil":"Ninguém está com o perfil liberado"); return; }
+  for(const u of alvo){
+    const { error } = await sb.rpc("admin_atualizar_usuario",{p_id:u.id,p_nome:u.nome,p_papel:u.papel,p_perms:{...(u.permissoes||{}),ver_perfil:liberar},p_ativo:u.ativo});
+    if(error){ $("#users-err").textContent=errMsg(error); break; }
+  }
+  toast(liberar?`Perfil liberado para ${alvo.length} pessoa(s)`:`Perfil retirado de ${alvo.length} pessoa(s)`); loadUsers();
+}
+function renderPerfilResumo(){
+  const comuns=users.filter(u=>u.papel!=="desenvolvedor"), com=comuns.filter(u=>(u.permissoes||{}).ver_perfil).length;
+  $("#perfil-lib-n").textContent = !users.length ? "" : `${com} de ${comuns.length} usuário(s) com a página liberada. Desenvolvedores sempre veem.`;
+}
 function renderUsers(){
+  renderPerfilResumo();
   const tbl=$("#users-table"); tbl.replaceChildren();
   tbl.append(el("thead",{},el("tr",{},...["Pessoa","Perfil","Pode","Ativo","Último acesso",""].map(h=>el("th",{text:h})))));
   const tb=el("tbody");
@@ -1364,7 +1382,7 @@ function renderUsers(){
     const ativo=el("input",{type:"checkbox","aria-label":"Ativo"}); ativo.checked=u.ativo; if(u.id===uid) ativo.disabled=true; ativo.onchange=markDirty;
     const save=el("button",{class:"btn sm",type:"button",text:"Salvar"}); save.disabled=true;
     save.onclick=async()=>{
-      const perms={}; permBox.querySelectorAll("[data-perm]").forEach(i=>perms[i.dataset.perm]=i.checked);
+      const perms={...(u.permissoes||{})}; permBox.querySelectorAll("[data-perm]").forEach(i=>perms[i.dataset.perm]=i.checked);
       save.disabled=true; save.textContent="Salvando…";
       const { error } = await sb.rpc("admin_atualizar_usuario",{p_id:u.id,p_nome:norm(nome.value),p_papel:papel.value,p_perms:perms,p_ativo:ativo.checked});
       save.textContent="Salvar";
@@ -1407,6 +1425,8 @@ function renderUsers(){
   tbl.append(tb);
 }
 
+$("#perfil-lib-todos").onclick=()=>perfilEmMassa(true);
+$("#perfil-lib-nenhum").onclick=()=>confirmar($("#perfil-lib-nenhum"),"Tirar a página Meu perfil de todos os usuários?",()=>perfilEmMassa(false));
 /* ---- novo usuário ---- */
 function fillNewUserPerms(){ const p=$("#nu-papel").value; permChecks($("#nu-perms"), p, PERMS_PADRAO[p], "nu"); }
 $("#nu-papel").onchange=fillNewUserPerms;
