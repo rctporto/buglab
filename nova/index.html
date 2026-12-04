@@ -139,6 +139,7 @@
       <div><div class="wordmark"><b>BUG</b><i>lab</i></div><small>Gestão do insetário</small></div>
     </div>
     <nav class="tabs" role="tablist" aria-label="Seções" aria-orientation="vertical">
+      <button class="tab" role="tab" id="tab-perfil" aria-controls="view-perfil"><svg class="i"><use href="#i-user"/></svg><span>Meu perfil</span></button>
       <button class="tab" role="tab" id="tab-dashboard" aria-controls="view-dashboard" hidden><svg class="i"><use href="#i-home"/></svg><span>Dashboard</span></button>
       <button class="tab" role="tab" id="tab-calendario" aria-controls="view-calendario"><svg class="i"><use href="#i-cal"/></svg><span>Calendário</span></button>
       <button class="tab" role="tab" id="tab-registro" aria-controls="view-registro"><svg class="i"><use href="#i-clip"/></svg><span>Registro diário</span></button>
@@ -149,7 +150,7 @@
       <button class="tab" role="tab" id="tab-dev" aria-controls="view-dev" hidden><svg class="i"><use href="#i-cog"/></svg><span>Desenvolvedor</span></button>
     </nav>
     <div class="side-foot">
-      <div class="me"><span class="avatar" data-avatar aria-hidden="true"></span><div><b id="me-nome"></b><span id="me-papel"></span></div></div>
+      <button class="me" type="button" data-perfil aria-label="Abrir meu perfil"><span class="avatar" data-avatar aria-hidden="true"></span><div><b id="me-nome"></b><span id="me-papel"></span></div></button>
       <button class="side-out" type="button" data-sair><svg class="i"><use href="#i-out"/></svg><span>Sair</span></button>
     </div>
   </aside>
@@ -158,11 +159,86 @@
     <header class="top">
       <span class="lab">Laboratório de entomologia</span>
       <button class="theme" type="button" data-theme-btn aria-label="Alternar modo claro e escuro"></button>
-      <span class="avatar" data-avatar aria-hidden="true"></span>
+      <button class="avatar avatar-btn" type="button" data-avatar data-perfil aria-label="Abrir meu perfil"></button>
     </header>
 
     <div class="content">
       <div id="notice" class="notice" hidden></div>
+
+      <!-- MEU PERFIL (cada pessoa vê o seu) -->
+      <section id="view-perfil" role="tabpanel" aria-labelledby="tab-perfil" hidden>
+        <div class="pf-hero">
+          <span class="avatar xl" data-avatar aria-hidden="true"></span>
+          <div class="pf-id">
+            <nav class="crumbs" aria-label="Caminho"><span>Minha área</span><span>Meu perfil</span></nav>
+            <h1 id="pf-ola">Meu perfil</h1>
+            <p class="page-sub" id="pf-sub"></p>
+          </div>
+          <div class="pf-turno" id="pf-turno"></div>
+        </div>
+        <div class="stats four" id="pf-stats"></div>
+        <div class="pf-grid">
+          <div class="pf-main">
+            <div class="card flush">
+              <div class="toolbar">
+                <div class="nav">
+                  <button class="icon-btn" type="button" id="pf-prev" aria-label="Mês anterior"><svg class="i"><use href="#i-left"/></svg></button>
+                  <button class="icon-btn" type="button" id="pf-next" aria-label="Próximo mês"><svg class="i"><use href="#i-right"/></svg></button>
+                  <button class="btn ghost sm" type="button" id="pf-now">Hoje</button>
+                </div>
+                <h2 id="pf-title">Meu calendário</h2>
+                <div class="toolbar-end">
+                  <select id="pf-filtro" aria-label="Filtrar meus agendamentos">
+                    <option value="">Todos os meus agendamentos</option>
+                    <option value="pendentes">Pendentes e atrasados</option>
+                    <option value="alimentacao">Alimentação</option>
+                    <option value="verificacao">Verificação</option>
+                  </select>
+                </div>
+              </div>
+              <div id="pf-cal"></div>
+            </div>
+            <div class="cal-legend">
+              <span><span class="sw ali"></span>Alimentação</span>
+              <span><span class="sw ver"></span>Verificação</span>
+              <span><span class="sw-ok"><svg class="i"><use href="#i-check"/></svg></span>Concluída</span>
+              <span><span class="sw-turno"></span>Meu turno na escala</span>
+              <span><span class="sw-today"></span>Hoje</span>
+            </div>
+          </div>
+          <div class="pf-side">
+            <div class="card">
+              <div class="card-head"><h3 id="pf-dia-h">Hoje</h3><span class="hint" id="pf-dia-n"></span></div>
+              <div class="act-list" id="pf-dia"></div>
+            </div>
+            <div class="card">
+              <div class="card-head"><h3>Próximos agendamentos</h3><span class="hint">7 dias</span></div>
+              <div class="act-list" id="pf-prox"></div>
+            </div>
+            <div class="card">
+              <h3>Atalhos</h3>
+              <div class="pf-atalhos" id="pf-atalhos"></div>
+            </div>
+          </div>
+        </div>
+        <div class="card sec pf-conta">
+          <div>
+            <h3>Minha conta</h3>
+            <dl class="kv2 pf-dados" id="pf-dados"></dl>
+            <label class="chk pf-pref"><input type="checkbox" id="pf-inicio">Abrir o sistema no meu perfil</label>
+          </div>
+          <form id="pf-senha" novalidate>
+            <h3>Trocar minha senha</h3>
+            <label class="f"><span class="lbl">Senha atual</span><input type="password" id="pf-s-atual" autocomplete="current-password"></label>
+            <div class="row two">
+              <label class="f"><span class="lbl">Nova senha</span><input type="password" id="pf-s-nova" autocomplete="new-password" placeholder="Mínimo de 8 caracteres"></label>
+              <label class="f"><span class="lbl">Repita a nova senha</span><input type="password" id="pf-s-conf" autocomplete="new-password"></label>
+            </div>
+            <p class="err" id="pf-s-err" role="alert"></p>
+            <button class="btn" type="submit" id="pf-s-btn">Salvar nova senha</button>
+          </form>
+        </div>
+      </section>
 
       <!-- DASHBOARD (administradores) -->
       <section id="view-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" hidden>

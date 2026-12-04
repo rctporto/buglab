@@ -700,3 +700,61 @@ legend.step{display:flex;align-items:center;gap:12px;font-size:19px}
 /* mês: uma linha por atividade, sem riscado */
 .mcal .mini-ev{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35;padding:2px 6px}
 .mcal .mini-ev.done{text-decoration:none;opacity:1;color:var(--muted)}
+
+/* meu perfil */
+button.me{appearance:none;background:none;border:0;border-bottom:1px solid var(--line);font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%;border-radius:0}
+button.me:hover b{color:var(--accent-strong)}
+.avatar-btn{appearance:none;border:0;cursor:pointer}
+.avatar-btn:hover{background:var(--accent);color:var(--accent-ink)}
+.avatar.xl{width:72px;height:72px;font-size:24px}
+.pf-hero{display:flex;align-items:center;gap:20px;flex-wrap:wrap;margin-bottom:20px}
+.pf-id{flex:1;min-width:220px}
+.pf-id h1{font-size:clamp(26px,3vw,36px);font-weight:700;line-height:1.15}
+.pf-turno{display:grid;gap:2px;padding:12px 18px;border-radius:var(--r);background:var(--accent-soft);min-width:170px}
+.pf-turno .lbl{margin:0}
+.pf-turno b{font:700 20px var(--f-display);color:var(--accent-strong)}
+.pf-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+.pf-side{display:grid;gap:18px}
+.pf-side .card{padding:18px}
+.pf-side .card h3{font-size:17px}
+.pfcal .day-btn{min-height:104px}
+.pfcal .mini-ev{display:block;margin:0;white-space:normal;overflow:visible;line-height:1.3;padding:2px 6px}
+.pfcal .mini-ev.late{border-color:var(--warn)}
+.pfcal .turno{align-self:flex-start;font:600 11px var(--f-mono);padding:1px 6px;border-radius:999px;background:var(--sunk);color:var(--muted);border:1px dashed var(--line-strong)}
+.pf-dots{display:none;gap:3px;margin-top:auto}
+.pf-dots i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.pf-dots i.ver{background:var(--info)}
+.sw-turno{display:inline-block;width:22px;height:12px;border-radius:999px;background:var(--sunk);border:1px dashed var(--line-strong)}
+.hint.pad{padding:0 16px 16px;margin:0}
+.pf-row{grid-template-columns:62px minmax(0,1fr) auto;gap:12px;padding:11px 14px}
+.pf-row.late{background:var(--danger-soft)}
+.pf-row .act-h{display:grid;line-height:1.2;font-size:14px}
+.pf-row .act-h small{font:500 11.5px var(--f-body);color:var(--muted)}
+.pf-row .act-t b{font-size:14.5px}
+.act-list>.pf-volta{padding:8px 14px;margin:0;border-top:1px solid var(--line)}
+.pf-atalhos{display:grid;gap:8px}
+.pf-at{appearance:none;display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.pf-at:hover{border-color:var(--accent);background:var(--accent-soft)}
+.pf-at .ic{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--accent-soft);color:var(--accent-strong)}
+.pf-at .ic .i{width:20px;height:20px}
+.pf-at .tx{display:grid;min-width:0}
+.pf-at b{font-size:14.5px}
+.pf-at small{font-size:12.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pf-at>.i{color:var(--muted);width:18px;height:18px}
+.pf-at.hl{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.pf-at.hl small,.pf-at.hl>.i{color:var(--accent-ink);opacity:.85}
+.pf-at.hl .ic{background:rgba(255,255,255,.2);color:var(--accent-ink)}
+.pf-at.hl:hover{background:var(--accent-hover)}
+.pf-conta{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px}
+.pf-conta form{display:grid;gap:12px;align-content:start}
+.pf-conta form h3,.pf-conta h3{margin-bottom:6px}
+.pf-conta .err:empty{display:none}
+.pf-conta .btn{justify-self:start}
+.pf-dados dt{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.pf-dados dt .i{width:16px;height:16px}
+.pf-dados dd{margin:0;font-weight:600}
+.pf-pref{margin-top:18px;font-size:14px}
+@media (max-width:1100px){.pf-grid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:760px){.pf-conta{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:600px){.pfcal .day-btn{min-height:58px}.pfcal .mini-ev,.pfcal .turno{display:none}.pf-dots{display:flex}.pf-hero{gap:14px}.avatar.xl{width:56px;height:56px;font-size:19px}.pf-turno{width:100%}}
+@media (max-width:900px){button.me{border:0;width:auto}}
