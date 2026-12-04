@@ -181,7 +181,7 @@ async function enterApp(){
   $("#cr-novo-lote").hidden = !can("registrar");
   const h=(location.hash||"").replace("#","");
   buildForm(); resetForm(todayIso());
-  show(VIEWS.includes(h) && tabAllowed(h) ? h : (isDev() ? "dashboard" : "calendario"));
+  show(VIEWS.includes(h) && tabAllowed(h) ? h : inicioPadrao());
   await Promise.all([loadConfig(), loadRecords(), loadNovas(), isDev()?loadEquipe():null]);
   subscribe();
   loadLogo();
@@ -246,7 +246,7 @@ function subscribe(){
 const precisaBanco = () => { if(novasOk) return false; toast("Atualize o banco (01_estrutura.sql) para usar esta função."); return true; };
 
 /* =================== navegação =================== */
-const VIEWS=["dashboard","calendario","registro","criacao","agendamentos","escala","relatorio","dev"];
+const VIEWS=["perfil","dashboard","calendario","registro","criacao","agendamentos","escala","relatorio","dev"];
 const tabAllowed = v => ["dev","dashboard","agendamentos","escala"].includes(v) ? isDev() : v==="relatorio" ? can("ver_relatorio") : true;
 function show(view){
   if(!tabAllowed(view)) view="calendario";
@@ -259,7 +259,7 @@ function show(view){
 VIEWS.forEach(v=>$("#tab-"+v).onclick=()=>show(v));
 function renderCurrent(){
   ({dashboard:renderDashboard, calendario:renderCalendar, registro:renderDay, criacao:renderCriacao,
-    agendamentos:renderAgendamentos, escala:renderEscala, relatorio:renderReport, dev:renderDev}[current]||(()=>{}))();
+    perfil:renderPerfil, agendamentos:renderAgendamentos, escala:renderEscala, relatorio:renderReport, dev:renderDev}[current]||(()=>{}))();
 }
 function openRegistro(d, agId){ if(editingId) cancelEdit(); resetForm(d, agId); show("registro"); }
 
@@ -295,6 +295,133 @@ function filterActs(list, f){
   if(f) return list.filter(a=>a.tipo===f);
   return list;
 }
+
+/* =================== meu perfil =================== */
+// Página pessoal: cada pessoa vê só os agendamentos no nome dela, o turno da escala e atalhos do dia a dia.
+let pfAnchor=null, pfDia=null;
+const INICIO_KEY="buglab-inicio";
+const lerInicio = () => { try{ return localStorage.getItem(INICIO_KEY); }catch(e){ return null; } };
+// Quem não é administrador começa pelo perfil; dá para trocar em "Minha conta".
+const abreNoPerfil = () => { const v=lerInicio(); return v ? v==="perfil" : !isDev(); };
+const inicioPadrao = () => abreNoPerfil() ? "perfil" : (isDev() ? "dashboard" : "calendario");
+const ehMinha = a => a.responsavel_id===uid || (!a.responsavel_id && perfil && norm(a.responsavel)===perfil.nome);
+const minhasAgendas = (de, ate) => agendas.filter(a=>ehMinha(a) && (!de||a.data>=de) && (!ate||a.data<=ate)).sort((x,y)=>(x.data+(x.hora||"99")).localeCompare(y.data+(y.hora||"99")));
+const meuTurno = d => escalas.find(e=>e.colaborador_id===uid && e.data===d);
+const dataLonga = d => { const dt=parse(d); return `${cap(DOWL[dt.getDay()])}, ${dt.getDate()} de ${MESES[dt.getMonth()].toLowerCase()}`; };
+function saudacao(){ const h=new Date().getHours(); return h<12?"Bom dia":h<18?"Boa tarde":"Boa noite"; }
+function pfFiltra(list){
+  const f=$("#pf-filtro").value;
+  if(f==="pendentes") return list.filter(a=>!["concluida","parcial"].includes(agStatus(a)));
+  if(f) return list.filter(a=>a.tipo===f);
+  return list;
+}
+function pfLinha(a, comData){
+  const st=agStatus(a), ok=st==="concluida"||st==="parcial";
+  const acao = !ok && can("registrar") ? (()=>{ const b=el("button",{type:"button",class:"btn sm",text:"Registrar"}); b.onclick=()=>openRegistro(a.data, a.id); return b; })()
+    : statusPill(st, true);
+  const quando = comData ? `${DOW[parse(a.data).getDay()]} ${br(a.data)}` : "";
+  return el("div",{class:"act-row pf-row"+(st==="atrasada"?" late":"")},
+    el("span",{class:"act-h mono"},document.createTextNode(a.hora||"—"),quando?el("small",{text:quando}):null),
+    el("div",{class:"act-t"},el("b",{text:actTitle(a)}),el("span",{text:[a.gaiolas.join(", "),!ok&&can("registrar")?STATUS_L[st]:"",a.obs].filter(Boolean).join(" · ")})),
+    acao);
+}
+function renderPerfil(){
+  if(!perfil) return;
+  const t=todayIso(); if(!pfAnchor) pfAnchor=t; if(!pfDia) pfDia=t;
+  const primeiro=perfil.nome.split(" ")[0];
+  $("#pf-ola").textContent=`${saudacao()}, ${primeiro}`;
+  $("#pf-sub").textContent=`${dataLonga(t)} · ${isDev()?"Administrador":(PAPEL_L[perfil.papel]||perfil.papel)}`;
+  const tu=meuTurno(t);
+  $("#pf-turno").replaceChildren(el("span",{class:"lbl soft",text:"Meu turno hoje"}),
+    el("b",{text: !novasOk ? "—" : tu ? `${tu.entrada} às ${tu.saida}` : "Sem escala"}));
+  // números
+  const ym=pfAnchor.slice(0,7), [y,m]=ym.split("-").map(Number), iniM=ym+"-01", fimM=iso(new Date(y,m,0));
+  const hoje=minhasAgendas(t,t), todas=minhasAgendas();
+  const atrasadas=todas.filter(a=>agStatus(a)==="atrasada");
+  const prox=minhasAgendas(addDays(t,1),addDays(t,7));
+  const doMes=minhasAgendas(iniM,fimM), feitasMes=doMes.filter(a=>["concluida","parcial"].includes(agStatus(a)));
+  const meusDias=new Set(records.filter(r=>r.autor===uid && r.data>=iniM && r.data<=fimM).map(r=>r.data));
+  $("#pf-stats").replaceChildren(...[
+    [`${hoje.filter(a=>["concluida","parcial"].includes(agStatus(a))).length}/${hoje.length}`,"Meus agendamentos hoje","cal"],
+    [atrasadas.length,"Atrasados para registrar","alert",atrasadas.length?"a":""],
+    [`${feitasMes.length}/${doMes.length}`,`Concluídos em ${MESES[m-1].toLowerCase()}`,"check"],
+    [meusDias.size,`Dias com registro meu em ${MESES[m-1].toLowerCase()}`,"clip","b"]
+  ].map(statCard));
+  renderPfCal();
+  // dia selecionado
+  const ds=pfDia, doDia=pfFiltra(minhasAgendas(ds,ds)), tdia=meuTurno(ds);
+  $("#pf-dia-h").textContent = ds===t ? "Hoje" : dataLonga(ds);
+  $("#pf-dia-n").textContent = tdia ? `Turno ${tdia.entrada}–${tdia.saida}` : "";
+  const extras=[];
+  if(ds!==t){ const v=el("button",{class:"linkbtn",type:"button",text:"← Voltar para hoje"}); v.onclick=()=>{ pfDia=t; pfAnchor=t; renderPerfil(); }; extras.push(el("p",{class:"pf-volta"},v)); }
+  $("#pf-dia").replaceChildren(...(doDia.length ? doDia.map(a=>pfLinha(a,false)) : [el("p",{class:"hint",text: !novasOk ? "Agendamentos indisponíveis até o banco ser atualizado." : "Nenhum agendamento seu neste dia."})]), ...extras);
+  // próximos 7 dias (com atrasados no topo)
+  const lista=[...atrasadas, ...prox];
+  $("#pf-prox").replaceChildren(...(lista.length ? lista.slice(0,8).map(a=>pfLinha(a,true)) : [el("p",{class:"hint",text:"Nada agendado para você nos próximos 7 dias."})]));
+  renderPfAtalhos(hoje);
+  // conta
+  $("#pf-dados").replaceChildren(
+    el("dt",{},ico("user"),document.createTextNode("Nome")),el("dd",{text:perfil.nome}),
+    el("dt",{},ico("lock"),document.createTextNode("Login")),el("dd",{class:"mono",text:perfil.login||"—"}),
+    el("dt",{},ico("shield"),document.createTextNode("Acesso")),el("dd",{text:isDev()?"Administrador":(PAPEL_L[perfil.papel]||perfil.papel)}));
+  $("#pf-inicio").checked=abreNoPerfil();
+}
+function renderPfCal(){
+  const ym=pfAnchor.slice(0,7); const [y,m]=ym.split("-").map(Number); const t=todayIso();
+  $("#pf-title").textContent=`${MESES[m-1]} de ${y}`;
+  const first=new Date(y,m-1,1); const lead=(first.getDay()+6)%7; const start=addDays(iso(first),-lead);
+  const weeks=Math.ceil((lead+new Date(y,m,0).getDate())/7);
+  const ags=pfFiltra(minhasAgendas(start,addDays(start,weeks*7-1)));
+  const cal=el("div",{class:"cal mcal pfcal"},...["seg","ter","qua","qui","sex","sáb","dom"].map(d=>el("div",{class:"dh",text:d})));
+  for(let i=0;i<weeks*7;i++){
+    const ds=addDays(start,i), dt=parse(ds), other=dt.getMonth()!==m-1;
+    const as=ags.filter(a=>a.data===ds), tu=meuTurno(ds);
+    const c=el("div",{class:"day-btn"+(other?" other":"")+(ds===t?" today":"")+(ds===pfDia?" picked":"")});
+    const nb=el("button",{type:"button",class:"n","aria-label":`${DOWL[dt.getDay()]}, ${brFull(ds)}: ${as.length} agendamento(s)${tu?`, turno ${tu.entrada} às ${tu.saida}`:""}`},
+      el("span",{text:String(dt.getDate())}), as.length?el("span",{class:"cnt",text:`${as.filter(a=>["concluida","parcial"].includes(agStatus(a))).length}/${as.length}`}):null);
+    c.append(nb);
+    if(tu) c.append(el("span",{class:"turno",text:faixa(tu.entrada,tu.saida)}));
+    as.forEach(a=>{ const st=agStatus(a), ok=st==="concluida"||st==="parcial";
+      c.append(el("span",{class:`mini-ev ${a.tipo==="verificacao"?"ver":"ali"}${ok?" done":""}${st==="atrasada"?" late":""}`,
+        title:`${a.hora||"Sem horário"} · ${actTitle(a)} · ${STATUS_L[st]}`,
+        text:`${ok?"✓ ":""}${a.hora?a.hora+" ":""}${a.tipo==="verificacao"?"Verif.":"Alim."} ${a.gaiolas.map(g=>g.replace(/^Gaiola\s*/i,"G")).join(" ")||ESTAGIO_L[a.estagio]}`})); });
+    if(as.length) c.append(el("span",{class:"pf-dots","aria-hidden":"true"},...as.slice(0,4).map(a=>el("i",{class:a.tipo==="verificacao"?"ver":"ali"}))));
+    c.onclick=()=>{ pfDia=ds; if(other) pfAnchor=ds; renderPerfil(); if(matchMedia("(max-width:1100px)").matches) $("#pf-dia-h").scrollIntoView({behavior:"smooth",block:"start"}); };
+    cal.append(c);
+  }
+  $("#pf-cal").replaceChildren(cal, ags.length||!loaded ? "" : el("p",{class:"hint pad",text:"Você não tem agendamentos neste mês."}));
+}
+function renderPfAtalhos(hoje){
+  const itens=[];
+  const add=(icone, titulo, sub, acao, destaque)=>{ const b=el("button",{type:"button",class:"pf-at"+(destaque?" hl":"")},el("span",{class:"ic"},ico(icone)),el("span",{class:"tx"},el("b",{text:titulo}),sub?el("small",{text:sub}):null),ico("right")); b.onclick=acao; itens.push(b); };
+  const prox=hoje.find(a=>!["concluida","parcial"].includes(agStatus(a)));
+  if(prox && can("registrar")) add("check","Registrar a próxima atividade",`${prox.hora||"Sem horário"} · ${actTitle(prox)}`,()=>openRegistro(prox.data, prox.id),true);
+  if(can("registrar")) add("plus","Novo registro de hoje","Alimentação ou verificação fora da agenda",()=>openRegistro(todayIso()));
+  add("cal","Calendário da equipe","Ver as atividades de todos",()=>{ $("#cal-filtro").value=""; show("calendario"); });
+  add("bug","Registro da criação","Lotes, placas e contagens",()=>show("criacao"));
+  if(can("ver_relatorio")) add("chart","Meus registros no relatório","Mês atual, só os meus",()=>{ rMode="mes"; rAnchor=todayIso(); rPicked=true; show("relatorio"); const s=$("#r-resp"); if([...s.options].some(o=>o.value===perfil.nome)){ s.value=perfil.nome; renderReport(); } });
+  if(isDev()){ add("list","Agendamentos","Criar e distribuir atividades",()=>show("agendamentos")); add("users","Escala da equipe","Turnos da semana",()=>show("escala")); }
+  $("#pf-atalhos").replaceChildren(...itens);
+}
+$("#pf-prev").onclick=()=>{ pfAnchor=addMonths(pfAnchor.slice(0,7),-1)+"-01"; renderPerfil(); };
+$("#pf-next").onclick=()=>{ pfAnchor=addMonths(pfAnchor.slice(0,7),1)+"-01"; renderPerfil(); };
+$("#pf-now").onclick=()=>{ pfAnchor=pfDia=todayIso(); renderPerfil(); };
+$("#pf-filtro").onchange=renderPerfil;
+$("#pf-inicio").onchange=e=>{ try{ localStorage.setItem(INICIO_KEY, e.target.checked?"perfil":"padrao"); }catch(x){} toast(e.target.checked?"O sistema vai abrir no seu perfil":"O sistema vai abrir na tela padrão"); };
+$$("[data-perfil]").forEach(b=>b.onclick=()=>show("perfil"));
+$("#pf-senha").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const err=$("#pf-s-err"); err.textContent="";
+  const a=$("#pf-s-atual").value, n=$("#pf-s-nova").value, c=$("#pf-s-conf").value;
+  if(!a||!n) return void(err.textContent="Preencha a senha atual e a nova.");
+  if(n.length<8) return void(err.textContent="A nova senha precisa ter pelo menos 8 caracteres.");
+  if(n!==c) return void(err.textContent="A confirmação não confere com a nova senha.");
+  const btn=$("#pf-s-btn"); btn.disabled=true; btn.textContent="Salvando…";
+  const { error } = await sb.rpc("trocar_minha_senha", { p_atual:a, p_nova:n });
+  btn.disabled=false; btn.textContent="Salvar nova senha";
+  if(error) return void(err.textContent=errMsg(error));
+  $("#pf-senha").reset(); toast("Senha alterada");
+});
 
 /* =================== dashboard =================== */
 let dbData=null, dbPlaca="", dbMes="";
