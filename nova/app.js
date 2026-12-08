@@ -41,6 +41,16 @@ const SIT_L = {acompanhamento:"Em acompanhamento", encerrado:"Encerrado", descar
 /* =================== utilidades =================== */
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
+// O navegador às vezes guarda o index.html antigo e baixa o app.js novo: aí a tela fica em branco.
+// Se faltar um elemento da versão atual, recarrega uma vez pedindo a página nova (sem cache).
+(()=>{ const V="20261208";
+  if(document.getElementById("pf-es-grid")) return;
+  let ja=""; try{ ja=sessionStorage.getItem("buglab-recarga")||""; }catch(e){}
+  if(ja===V) return;
+  try{ sessionStorage.setItem("buglab-recarga",V); }catch(e){}
+  location.replace(location.pathname+"?v="+V+"-"+Date.now()+location.hash);
+  throw new Error("Página desatualizada: recarregando");
+})();
 const el = (t,a={},...kids)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(a)){if(v==null||v===false)continue;if(k==="class")e.className=v;else if(k==="text")e.textContent=v;else if(v===true)e.setAttribute(k,"");else e.setAttribute(k,v)}for(const k of kids)if(k!=null)e.append(k);return e};
 const pad = n => String(n).padStart(2,"0");
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
@@ -1095,6 +1105,7 @@ const faixa = (a,b) => a.endsWith(":00")&&b.endsWith(":00") ? `${Number(a.slice(
 // Todos veem a escala; só administradores (desenvolvedores) alteram. O banco garante isso pelas policies de escala/agendamentos.
 function escalaModo(){
   const ro=!isDev();
+  if(!$("#es-badge")) { $("#es-form").hidden=ro; return; }
   $("#view-escala").classList.toggle("es-ro", ro);
   $("#es-form").hidden=ro;
   $("#es-crumb").textContent = ro ? "Equipe" : "Administração";
@@ -1152,7 +1163,7 @@ function renderEscala(){
   const sp=esSel?time.find(u=>u.id===esSel.cid):null, nome=sp?sp.nome:"";
   const tur=esSel?escalaDe(esSel.cid,esSel.data):null;
   $("#es-dia-h").textContent = esSel ? `Atividades de ${(nome||"").split(" ")[0]} · ${parse(esSel.data).getDate()} de ${MESES[parse(esSel.data).getMonth()].toLowerCase()}` : "Atividades do dia";
-  $("#es-dia-turno").textContent = esSel ? (tur ? `Turno: ${tur.entrada} às ${tur.saida}` : "Sem escala neste dia") : "";
+  if($("#es-dia-turno")) $("#es-dia-turno").textContent = esSel ? (tur ? `Turno: ${tur.entrada} às ${tur.saida}` : "Sem escala neste dia") : "";
   const ags=esSel?agendasDe(esSel.cid,esSel.data):[];
   $("#es-dia").replaceChildren(...(ags.length?ags.map(a=>el("div",{class:"act-row"},el("span",{class:"act-h mono",text:a.hora||"—"}),el("span",{class:"act-ic "+(a.tipo==="verificacao"?"ver":"ali")},ico(a.tipo==="verificacao"?"clip":"fork")),
     el("div",{class:"act-t"},el("b",{text:actTitle(a)}),el("span",{text:[ESTAGIO_L[a.estagio],a.gaiolas.join(", ")].filter(Boolean).join(" · ")})),statusPill(agStatus(a),true))):[el("p",{class:"hint",style:"margin:0",text:"Nenhuma atividade neste dia."})]));
@@ -1160,7 +1171,9 @@ function renderEscala(){
 }
 // Escala da equipe dentro do Meu perfil (somente leitura; clicar abre a tela Escala no dia)
 let pfEsAnchor=null;
+const liga = (sel, ev, fn) => { const e=$(sel); if(e) e["on"+ev]=fn; };
 function renderPfEscala(){
+  if(!$("#pf-es-grid")) return;
   if(!pfEsAnchor) pfEsAnchor=mondayOf(todayIso());
   const ini=pfEsAnchor, days=[...Array(7)].map((_,i)=>addDays(ini,i)), time=timeEscala();
   $("#pf-es-title").textContent=esTitulo(ini);
@@ -1173,11 +1186,11 @@ function renderPfEscala(){
   esGrade($("#pf-es-grid"), ini, pessoas, {ro:true, vazio: novasOk?"Ninguém escalado nesta semana.":"A escala ainda não está disponível.",
     onCell:(cid,d)=>{ esSel={cid,data:d}; esAnchor=mondayOf(d); carregarPlano(); show("escala"); }});
 }
-$("#pf-es-prev").onclick=()=>{ pfEsAnchor=addDays(pfEsAnchor,-7); renderPfEscala(); };
-$("#pf-es-next").onclick=()=>{ pfEsAnchor=addDays(pfEsAnchor,7); renderPfEscala(); };
-$("#pf-es-now").onclick=()=>{ pfEsAnchor=mondayOf(todayIso()); renderPfEscala(); };
-$("#pf-es-filtro").onchange=renderPfEscala;
-$("#pf-es-abrir").onclick=()=>{ esAnchor=pfEsAnchor; show("escala"); };
+liga("#pf-es-prev","click",()=>{ pfEsAnchor=addDays(pfEsAnchor,-7); renderPfEscala(); });
+liga("#pf-es-next","click",()=>{ pfEsAnchor=addDays(pfEsAnchor,7); renderPfEscala(); });
+liga("#pf-es-now","click",()=>{ pfEsAnchor=mondayOf(todayIso()); renderPfEscala(); });
+liga("#pf-es-filtro","change",renderPfEscala);
+liga("#pf-es-abrir","click",()=>{ esAnchor=pfEsAnchor; show("escala"); });
 function carregarPlano(){
   if(!esSel) return;
   const e=escalaDe(esSel.cid,esSel.data);
