@@ -253,7 +253,7 @@ alter table public.lotes             enable row level security;
 alter table public.placas            enable row level security;
 alter table public.criacao_registros enable row level security;
 
--- Agendamentos e escala: todos os ativos leem (calendário); só administradores (desenvolvedores) alteram
+-- Agendamentos e escala: todos os ativos leem (calendário, tela Escala e Meu perfil); só administradores (desenvolvedores) alteram
 drop policy if exists agendamentos_ler on public.agendamentos;
 create policy agendamentos_ler on public.agendamentos for select to authenticated using (public.eh_ativo());
 drop policy if exists agendamentos_gravar on public.agendamentos;
@@ -517,6 +517,15 @@ begin
     order by p.papel, p.nome;
 end $$;
 
+-- Equipe para a tela Escala: qualquer usuário ativo vê só id e nome das pessoas ativas (sem login nem permissões)
+create or replace function public.listar_equipe()
+returns table (id uuid, nome text)
+language sql stable security definer set search_path = public as $$
+  select p.id, p.nome from perfis p
+  where p.ativo and public.eh_ativo()
+  order by p.nome;
+$$;
+
 -- Alterar nome, perfil, permissões e situação
 create or replace function public.admin_atualizar_usuario(
   p_id uuid, p_nome text, p_papel text, p_perms jsonb, p_ativo boolean
@@ -586,12 +595,14 @@ end $$;
 
 revoke all on function public.admin_criar_usuario(text, text, text, text, jsonb) from public, anon;
 revoke all on function public.admin_listar_usuarios() from public, anon;
+revoke all on function public.listar_equipe() from public, anon;
 revoke all on function public.admin_atualizar_usuario(uuid, text, text, jsonb, boolean) from public, anon;
 revoke all on function public.admin_definir_senha(uuid, text) from public, anon;
 revoke all on function public.admin_excluir_usuario(uuid) from public, anon;
 revoke all on function public.trocar_minha_senha(text, text) from public, anon;
 grant execute on function public.admin_criar_usuario(text, text, text, text, jsonb) to authenticated;
 grant execute on function public.admin_listar_usuarios() to authenticated;
+grant execute on function public.listar_equipe() to authenticated;
 grant execute on function public.admin_atualizar_usuario(uuid, text, text, jsonb, boolean) to authenticated;
 grant execute on function public.admin_definir_senha(uuid, text) to authenticated;
 grant execute on function public.admin_excluir_usuario(uuid) to authenticated;

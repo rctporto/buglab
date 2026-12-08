@@ -176,7 +176,9 @@ async function enterApp(){
   $("#me-papel").textContent = isDev() ? "Administrador" : (PAPEL_L[perfil.papel] || perfil.papel);
   $$("[data-avatar]").forEach(a=>{ a.textContent=iniciais(perfil.nome); a.title=perfil.nome; });
   $("#cal-add").hidden = !can("registrar");
-  ["dev","dashboard","agendamentos","escala"].forEach(v=>$("#tab-"+v).hidden=!isDev());
+  ["dev","dashboard","agendamentos"].forEach(v=>$("#tab-"+v).hidden=!isDev());
+  $("#tab-escala").hidden = false;
+  escalaModo();
   $("#tab-relatorio").hidden = !can("ver_relatorio");
   $("#tab-perfil").hidden = !can("ver_perfil");
   $$("[data-perfil]").forEach(b=>b.disabled=!can("ver_perfil"));
@@ -185,7 +187,7 @@ async function enterApp(){
   const h=(location.hash||"").replace("#","");
   buildForm(); resetForm(todayIso());
   show(VIEWS.includes(h) && tabAllowed(h) ? h : inicioPadrao());
-  await Promise.all([loadConfig(), loadRecords(), loadNovas(), isDev()?loadEquipe():null]);
+  await Promise.all([loadConfig(), loadRecords(), loadNovas(), loadEquipe()]);
   subscribe();
   loadLogo();
 }
@@ -227,9 +229,11 @@ async function loadNovas(){
   agendas.forEach(a=>{ a.gaiolas=a.gaiolas||[]; a.hora=a.hora||""; });
   renderCurrent();
 }
+// Equipe (para a escala): administradores usam a lista completa; os demais usam listar_equipe (só id e nome).
+// Se o banco ainda não tem listar_equipe, a escala monta a lista pelos nomes gravados (ver timeEscala).
 async function loadEquipe(){
-  const { data } = await sb.rpc("admin_listar_usuarios");
-  equipe = (data||[]).filter(u=>u.ativo).sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));
+  const { data } = await sb.rpc(isDev() ? "admin_listar_usuarios" : "listar_equipe");
+  equipe = (data||[]).filter(u=>u.ativo!==false).sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));
   renderCurrent();
 }
 async function loadLogo(){
@@ -250,7 +254,7 @@ const precisaBanco = () => { if(novasOk) return false; toast("Atualize o banco (
 
 /* =================== navegação =================== */
 const VIEWS=["perfil","dashboard","calendario","registro","criacao","agendamentos","escala","relatorio","dev"];
-const tabAllowed = v => ["dev","dashboard","agendamentos","escala"].includes(v) ? isDev() : v==="relatorio" ? can("ver_relatorio") : v==="perfil" ? can("ver_perfil") : true;
+const tabAllowed = v => ["dev","dashboard","agendamentos"].includes(v) ? isDev() : v==="relatorio" ? can("ver_relatorio") : v==="perfil" ? can("ver_perfil") : true;
 function show(view){
   if(!tabAllowed(view)) view="calendario";
   current=view;
@@ -393,6 +397,7 @@ function renderPfCal(){
     cal.append(c);
   }
   $("#pf-cal").replaceChildren(cal, ags.length||!loaded ? "" : el("p",{class:"hint pad",text:"Você não tem agendamentos neste mês."}));
+  renderPfEscala();
 }
 function renderPfAtalhos(hoje){
   const itens=[];
@@ -403,7 +408,8 @@ function renderPfAtalhos(hoje){
   add("cal","Calendário da equipe","Ver as atividades de todos",()=>{ $("#cal-filtro").value=""; show("calendario"); });
   add("bug","Registro da criação","Lotes, placas e contagens",()=>show("criacao"));
   if(can("ver_relatorio")) add("chart","Meus registros no relatório","Mês atual, só os meus",()=>{ rMode="mes"; rAnchor=todayIso(); rPicked=true; show("relatorio"); const s=$("#r-resp"); if([...s.options].some(o=>o.value===perfil.nome)){ s.value=perfil.nome; renderReport(); } });
-  if(isDev()){ add("list","Agendamentos","Criar e distribuir atividades",()=>show("agendamentos")); add("users","Escala da equipe","Turnos da semana",()=>show("escala")); }
+  if(isDev()) add("list","Agendamentos","Criar e distribuir atividades",()=>show("agendamentos"));
+  add("users","Escala da equipe",isDev()?"Montar os turnos da semana":"Turnos da semana de todos",()=>show("escala"));
   $("#pf-atalhos").replaceChildren(...itens);
 }
 $("#pf-prev").onclick=()=>{ pfAnchor=addMonths(pfAnchor.slice(0,7),-1)+"-01"; renderPerfil(); };
@@ -1086,39 +1092,92 @@ const escalaDe = (cid,d) => escalas.find(e=>e.colaborador_id===cid && e.data===d
 const agendasDe = (cid,d) => agendas.filter(a=>a.responsavel_id===cid && a.data===d).sort((a,b)=>(a.hora||"99").localeCompare(b.hora||"99"));
 const hCurta = h => h ? (h.endsWith(":00") ? String(Number(h.slice(0,2)))+"h" : h.replace(":","h")) : "";
 const faixa = (a,b) => a.endsWith(":00")&&b.endsWith(":00") ? `${Number(a.slice(0,2))}–${hCurta(b)}` : `${hCurta(a)}–${hCurta(b)}`;
-function renderEscala(){
-  if(!isDev()) return;
-  if(!esAnchor) esAnchor=mondayOf(todayIso());
-  const ini=esAnchor, fim=addDays(ini,6), di=parse(ini), df=parse(fim), t=todayIso();
-  $("#es-title").textContent = di.getMonth()===df.getMonth() ? `${di.getDate()} – ${df.getDate()} de ${MESES[df.getMonth()].toLowerCase()} de ${df.getFullYear()}` : `${di.getDate()} de ${MESES[di.getMonth()].toLowerCase()} – ${df.getDate()} de ${MESES[df.getMonth()].toLowerCase()} de ${df.getFullYear()}`;
-  const days=[...Array(7)].map((_,i)=>addDays(ini,i));
-  const q=norm($("#es-busca").value).toLowerCase(), f=$("#es-filtro").value;
-  const pessoas=equipe.filter(u=>(!q||u.nome.toLowerCase().includes(q)) && (f!=="escalados" || days.some(d=>escalaDe(u.id,d)||agendasDe(u.id,d).length)));
-  if(!esSel && equipe.length){ esSel={cid:equipe[0].id, data:t>=ini&&t<=fim?t:ini}; carregarPlano(); }
-  const tbl=$("#es-grid"); tbl.replaceChildren(el("thead",{},el("tr",{},el("th",{class:"pcol",text:"Colaborador"}),...days.map(d=>{const dt=parse(d);return el("th",{class:d===t?"today":null},el("span",{class:"dow",text:DOW[dt.getDay()]}),el("b",{text:pad(dt.getDate())}));}))));
+// Todos veem a escala; só administradores (desenvolvedores) alteram. O banco garante isso pelas policies de escala/agendamentos.
+function escalaModo(){
+  const ro=!isDev();
+  $("#view-escala").classList.toggle("es-ro", ro);
+  $("#es-form").hidden=ro;
+  $("#es-crumb").textContent = ro ? "Equipe" : "Administração";
+  $("#es-badge").replaceChildren(ico(ro?"eye":"lock"), document.createTextNode(ro?"Somente leitura":"Edição só para administradores"));
+  $("#es-sub").textContent = ro ? "Veja quem trabalha em cada dia e as atividades de cada pessoa. Só administradores alteram a escala." : "Defina quem trabalha em cada dia e distribua as atividades.";
+  $("#es-dica").textContent = ro ? "Clique em um dia para ver as atividades do colaborador." : "Clique em um dia para montar a escala do colaborador.";
+  $("#es-lg-vazio").hidden=ro;
+}
+// Lista de pessoas da escala. Sem a lista do banco, usa quem aparece na escala e nos agendamentos.
+function timeEscala(){
+  if(equipe.length) return equipe;
+  const m=new Map();
+  if(perfil) m.set(uid, perfil.nome);
+  escalas.forEach(e=>e.colaborador_id&&!m.has(e.colaborador_id)&&m.set(e.colaborador_id, norm(e.colaborador||"")||"Sem nome"));
+  agendas.forEach(a=>a.responsavel_id&&!m.has(a.responsavel_id)&&m.set(a.responsavel_id, norm(a.responsavel||"")||"Sem nome"));
+  return [...m].map(([id,nome])=>({id,nome})).sort((a,b)=>a.nome.localeCompare(b.nome,"pt"));
+}
+const esTitulo = ini => { const fim=addDays(ini,6), di=parse(ini), df=parse(fim);
+  return di.getMonth()===df.getMonth() ? `${di.getDate()} – ${df.getDate()} de ${MESES[df.getMonth()].toLowerCase()} de ${df.getFullYear()}` : `${di.getDate()} de ${MESES[di.getMonth()].toLowerCase()} – ${df.getDate()} de ${MESES[df.getMonth()].toLowerCase()} de ${df.getFullYear()}`; };
+// Grade da semana (usada na tela Escala e no Meu perfil)
+function esGrade(tbl, ini, pessoas, o){
+  const t=todayIso(), days=[...Array(7)].map((_,i)=>addDays(ini,i));
+  tbl.replaceChildren(el("thead",{},el("tr",{},el("th",{class:"pcol",text:"Colaborador"}),...days.map(d=>{const dt=parse(d);return el("th",{class:d===t?"today":null},el("span",{class:"dow",text:DOW[dt.getDay()]}),el("b",{text:pad(dt.getDate())}));}))));
   const tb=el("tbody");
-  if(!pessoas.length) tb.append(el("tr",{},el("td",{colspan:"8",class:"hint",text:equipe.length?"Ninguém encontrado.":"Carregando equipe…"})));
+  if(!pessoas.length) tb.append(el("tr",{},el("td",{colspan:"8",class:"hint",text:o.vazio})));
   pessoas.forEach(u=>{
-    const tr=el("tr",{},el("th",{class:"pcol"},el("div",{class:"pwrap"},el("span",{class:"avatar sm",text:iniciais(u.nome)}),el("span",{class:"pname",text:u.nome}))));
+    const eu=u.id===uid;
+    const tr=el("tr",{class:eu?"es-eu":null},el("th",{class:"pcol"},el("div",{class:"pwrap"},el("span",{class:"avatar sm",text:iniciais(u.nome)}),el("span",{class:"pname"},document.createTextNode(u.nome),eu?el("small",{text:"você"}):null))));
     days.forEach(d=>{
-      const e=escalaDe(u.id,d), n=agendasDe(u.id,d).length, sel=esSel&&esSel.cid===u.id&&esSel.data===d;
-      const b=el("button",{type:"button",class:"es-cell"+(e||n?" on":"")+(sel?" sel":""),"aria-label":`${u.nome}, ${brFull(d)}: ${e?`${e.entrada} às ${e.saida}`:"sem escala"}${n?`, ${n} atividade(s)`:""}`});
+      const e=escalaDe(u.id,d), n=agendasDe(u.id,d).length, sel=o.sel&&o.sel.cid===u.id&&o.sel.data===d;
+      const b=el("button",{type:"button",class:"es-cell"+(e||n?" on":"")+(sel?" sel":"")+(o.ro?" ro":""),"aria-label":`${u.nome}, ${brFull(d)}: ${e?`${e.entrada} às ${e.saida}`:"sem escala"}${n?`, ${n} atividade(s)`:""}`});
       if(e||n){ if(e) b.append(el("b",{text:faixa(e.entrada,e.saida)})); b.append(el("span",{text:n?`${n} ativ.`:"sem ativ."})); }
+      else if(o.ro) b.append(el("span",{class:"es-nada",text:"—"}));
       else b.append(ico("plus"));
-      b.onclick=()=>{ esSel={cid:u.id,data:d}; carregarPlano(); renderEscala(); };
+      b.onclick=()=>o.onCell(u.id,d);
       tr.append(el("td",{},b));
     });
     tb.append(tr);
   });
   tbl.append(tb);
+}
+function renderEscala(){
+  if(!perfil) return;
+  const ro=!isDev(), time=timeEscala();
+  if(!esAnchor) esAnchor=mondayOf(todayIso());
+  const ini=esAnchor, fim=addDays(ini,6), t=todayIso();
+  $("#es-title").textContent = esTitulo(ini);
+  const days=[...Array(7)].map((_,i)=>addDays(ini,i));
+  const q=norm($("#es-busca").value).toLowerCase(), f=$("#es-filtro").value;
+  const pessoas=time.filter(u=>(!q||u.nome.toLowerCase().includes(q)) && (f!=="escalados" || days.some(d=>escalaDe(u.id,d)||agendasDe(u.id,d).length)));
+  if(!esSel && time.length){ const eu=time.find(u=>u.id===uid); esSel={cid:(ro&&eu?eu:time[0]).id, data:t>=ini&&t<=fim?t:ini}; carregarPlano(); }
+  esGrade($("#es-grid"), ini, pessoas, {sel:esSel, ro, vazio: time.length?"Ninguém encontrado.":(novasOk?"Carregando equipe…":"A escala ainda não está disponível."),
+    onCell:(cid,d)=>{ esSel={cid,data:d}; carregarPlano(); renderEscala(); }});
   // atividades do dia selecionado
-  const nome=esSel?(equipe.find(u=>u.id===esSel.cid)||{}).nome:"";
+  const sp=esSel?time.find(u=>u.id===esSel.cid):null, nome=sp?sp.nome:"";
+  const tur=esSel?escalaDe(esSel.cid,esSel.data):null;
   $("#es-dia-h").textContent = esSel ? `Atividades de ${(nome||"").split(" ")[0]} · ${parse(esSel.data).getDate()} de ${MESES[parse(esSel.data).getMonth()].toLowerCase()}` : "Atividades do dia";
+  $("#es-dia-turno").textContent = esSel ? (tur ? `Turno: ${tur.entrada} às ${tur.saida}` : "Sem escala neste dia") : "";
   const ags=esSel?agendasDe(esSel.cid,esSel.data):[];
   $("#es-dia").replaceChildren(...(ags.length?ags.map(a=>el("div",{class:"act-row"},el("span",{class:"act-h mono",text:a.hora||"—"}),el("span",{class:"act-ic "+(a.tipo==="verificacao"?"ver":"ali")},ico(a.tipo==="verificacao"?"clip":"fork")),
     el("div",{class:"act-t"},el("b",{text:actTitle(a)}),el("span",{text:[ESTAGIO_L[a.estagio],a.gaiolas.join(", ")].filter(Boolean).join(" · ")})),statusPill(agStatus(a),true))):[el("p",{class:"hint",style:"margin:0",text:"Nenhuma atividade neste dia."})]));
-  renderPlano();
+  if(!ro) renderPlano();
 }
+// Escala da equipe dentro do Meu perfil (somente leitura; clicar abre a tela Escala no dia)
+let pfEsAnchor=null;
+function renderPfEscala(){
+  if(!pfEsAnchor) pfEsAnchor=mondayOf(todayIso());
+  const ini=pfEsAnchor, days=[...Array(7)].map((_,i)=>addDays(ini,i)), time=timeEscala();
+  $("#pf-es-title").textContent=esTitulo(ini);
+  const so=$("#pf-es-filtro").value;
+  let pessoas=time.filter(u=>so!=="escalados" || u.id===uid || days.some(d=>escalaDe(u.id,d)||agendasDe(u.id,d).length));
+  if(so==="eu") pessoas=time.filter(u=>u.id===uid);
+  pessoas=[...pessoas.filter(u=>u.id===uid), ...pessoas.filter(u=>u.id!==uid)];
+  const mt=days.map(d=>escalaDe(uid,d)).filter(Boolean);
+  $("#pf-es-sub").textContent = !novasOk ? "" : mt.length ? `Você está escalado(a) em ${mt.length} ${mt.length===1?"dia":"dias"} desta semana.` : "Você não tem escala nesta semana.";
+  esGrade($("#pf-es-grid"), ini, pessoas, {ro:true, vazio: novasOk?"Ninguém escalado nesta semana.":"A escala ainda não está disponível.",
+    onCell:(cid,d)=>{ esSel={cid,data:d}; esAnchor=mondayOf(d); carregarPlano(); show("escala"); }});
+}
+$("#pf-es-prev").onclick=()=>{ pfEsAnchor=addDays(pfEsAnchor,-7); renderPfEscala(); };
+$("#pf-es-next").onclick=()=>{ pfEsAnchor=addDays(pfEsAnchor,7); renderPfEscala(); };
+$("#pf-es-now").onclick=()=>{ pfEsAnchor=mondayOf(todayIso()); renderPfEscala(); };
+$("#pf-es-filtro").onchange=renderPfEscala;
+$("#pf-es-abrir").onclick=()=>{ esAnchor=pfEsAnchor; show("escala"); };
 function carregarPlano(){
   if(!esSel) return;
   const e=escalaDe(esSel.cid,esSel.data);
@@ -1129,7 +1188,7 @@ function renderPlano(){
   if(!esSel){ $("#es-plan-sub").textContent=""; return; }
   const dt=parse(esSel.data);
   $("#es-plan-sub").textContent=`${cap(DOWL[dt.getDay()])}, ${dt.getDate()} de ${MESES[dt.getMonth()].toLowerCase()}`;
-  fillSelect($("#es-colab"), equipe.map(u=>[u.id,u.nome]), esSel.cid);
+  fillSelect($("#es-colab"), timeEscala().map(u=>[u.id,u.nome]), esSel.cid);
   $("#es-data").value=esSel.data;
   $("#es-del").hidden=!escalaDe(esSel.cid,esSel.data);
   $("#es-nat").textContent=esItens.length;
@@ -1163,7 +1222,7 @@ $("#es-data").onchange=e=>{ if(!e.target.value) return; esSel={cid:esSel.cid,dat
 $("#es-add-at").onclick=()=>{ esItens.forEach(x=>x.aberto=false); esItens.push({tipo:"alimentacao",estagio:"adultos",hora:$("#es-ent").value||"09:00",gaiolas:[],obs:"",aberto:true}); renderPlano(); };
 $("#es-cancel").onclick=()=>{ carregarPlano(); renderEscala(); };
 $("#es-del").onclick=()=>confirmar($("#es-del"),"Remover a escala e as atividades da escala deste dia?",async()=>{
-  if(precisaBanco()) return;
+  if(!isDev()||precisaBanco()) return;
   const e=escalaDe(esSel.cid,esSel.data); const ids=agendasDe(esSel.cid,esSel.data).filter(a=>a.origem==="escala"&&agStatus(a)!=="concluida"&&agStatus(a)!=="parcial").map(a=>a.id);
   if(ids.length) await sb.from("agendamentos").delete().in("id",ids);
   if(e) await sb.from("escala").delete().eq("id",e.id);
@@ -1171,7 +1230,7 @@ $("#es-del").onclick=()=>confirmar($("#es-del"),"Remover a escala e as atividade
 });
 $("#es-form").addEventListener("submit", async e=>{
   e.preventDefault(); const err=$("#es-err"); err.textContent="";
-  if(precisaBanco()||!esSel) return;
+  if(!isDev()||precisaBanco()||!esSel) return;
   const ent=$("#es-ent").value, sai=$("#es-sai").value;
   if(!ent||!sai) return void(err.textContent="Informe a entrada e a saída.");
   if(sai<=ent) return void(err.textContent="A saída precisa ser depois da entrada.");
